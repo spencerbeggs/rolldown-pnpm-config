@@ -224,7 +224,7 @@ export function makeWalkScreen(props: WalkScreenProps): Screen<Decision[]> {
 						unresolved.length > 0 ? (
 							<Text wrap="truncate-end">
 								<Styled token="failure">
-									{`⚠ Could not resolve from the registry — check for a typo: ${unresolved.map(Fmt.sanitize).join(", ")}`}
+									{`⚠ Could not resolve from the registry — check for a typo: ${unresolved.map((name) => Fmt.sanitize(name)).join(", ")}`}
 								</Styled>
 							</Text>
 						) : null

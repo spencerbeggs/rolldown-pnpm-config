@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 import type { Document } from "@effected/cli-kit";
-import { CliDoc, CliExit, CliFormat, CliMessage, Doc, Fmt } from "@effected/cli-kit";
+import { CliDoc, CliExit, CliFormat, CliMessage, CliPath, Doc, Fmt } from "@effected/cli-kit";
 import { AtomicFile } from "@effected/files";
 import { PnpmWorkspaceFile } from "@effected/pnpm";
 import { Data, Effect, FileSystem, Option, Path, Result } from "effect";
@@ -873,13 +873,10 @@ const formatFlag = CliFormat.flag(["json"], {
  * contributor copies the remedy from a CI log or a terminal, and an absolute
  * path is neither portable nor private.
  */
-function displayPath(file: string): Effect.Effect<string, never, WorkingDirectory | Path.Path> {
-	return Effect.gen(function* () {
-		const cwd = yield* WorkingDirectory;
-		const path = yield* Path.Path;
-		const relative = path.relative(cwd, path.resolve(cwd, file));
-		return relative === "" ? file : relative;
-	});
+function displayPath(file: string): Effect.Effect<string, never, WorkingDirectory> {
+	return Effect.map(WorkingDirectory, (cwd) =>
+		Option.getOrElse(CliPath.relative(cwd, CliPath.resolve(cwd, file)), () => file),
+	);
 }
 
 /** JSON mode writes one single-line document, so a bash gate can pipe it straight into jq. */
