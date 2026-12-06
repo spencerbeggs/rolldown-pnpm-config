@@ -1,5 +1,33 @@
 # rolldown-pnpm-config
 
+## 4.2.4
+
+### Bug Fixes
+
+- The `upgrade` table's warning for names the registry could not resolve now goes through the updated `Fmt.sanitize`, which also removes bidi controls and invisible characters from those names
+- The `sync --check` remedy command names the config file through `CliPath`, so it always uses `/` separators, Windows included [#399][#399]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.15.0 | 0.16.0 |
+| @effected/cli-kit | dependency | updated | 0.37.0 | 0.39.0 |
+| @effected/files | dependency | updated | 0.10.0 | 0.12.0 |
+| @effected/npm | dependency | updated | 0.37.0 | 0.37.2 |
+| @effected/pnpm | dependency | updated | 0.4.0 | 0.4.2 |
+| @effected/walker | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/workspaces | dependency | updated | 0.51.0 | 0.51.2 |
+| @effected/yaml | dependency | updated | 0.33.0 | 0.34.0 |
+
+[#399][#399]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/apps/spencerbeggs) for their contributions!
+
+[#399]: https://github.com/spencerbeggs/rolldown-pnpm-config/pull/399
+
 ## 4.2.3
 
 ### Dependencies
