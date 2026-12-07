@@ -1,5 +1,23 @@
 # rolldown-pnpm-config
 
+## 4.2.5
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/platform-node | dependency | updated | 4.2.0 | 4.2.1 |
+| @effected/cli-kit | dependency | updated | 0.39.0 | 0.39.1 |
+| effect | dependency | updated | 4.2.0 | 4.2.1 |
+
+[#402][#402]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/apps/spencerbeggs) for their contributions!
+
+[#402]: https://github.com/spencerbeggs/rolldown-pnpm-config/pull/402
+
 ## 4.2.4
 
 ### Bug Fixes
