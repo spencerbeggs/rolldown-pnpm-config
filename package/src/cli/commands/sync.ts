@@ -156,16 +156,9 @@ function writeFile(file: string, content: string) {
 
 /** The running-list changeset at `file`, or none when there is none yet. */
 function readRunningList(file: string) {
-	return Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		return yield* fs.readFileString(file).pipe(
-			Effect.map(Option.some),
-			Effect.catchTag("PlatformError", (error) =>
-				error.reason._tag === "NotFound" ? Effect.succeed(Option.none<string>()) : Effect.fail(error),
-			),
-			Effect.mapError(() => new UpgradeError({ message: `Cannot read ${file}` })),
-		);
-	});
+	return AtomicFile.readFileStringOption(file).pipe(
+		Effect.mapError(() => new UpgradeError({ message: `Cannot read ${file}` })),
+	);
 }
 
 /** Write the running list and the commit message for `moves`. */
