@@ -1,5 +1,27 @@
 # rolldown-pnpm-config
 
+## 4.2.6
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.16.0 | 0.17.0 |
+| @effected/cli-kit | dependency | updated | 0.39.1 | 0.40.0 |
+| @effected/files | dependency | updated | 0.12.0 | 0.13.0 |
+| @effected/npm | dependency | updated | 0.37.2 | 0.38.0 |
+| @effected/pnpm | dependency | updated | 0.4.2 | 0.5.0 |
+| @effected/workspaces | dependency | updated | 0.51.2 | 0.52.0 |
+| oxc-parser | dependency | updated | ^0.161.0 | ^0.162.0 |
+
+[#404][#404]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#404]: https://github.com/spencerbeggs/rolldown-pnpm-config/pull/404
+
 ## 4.2.5
 
 ### Dependencies
