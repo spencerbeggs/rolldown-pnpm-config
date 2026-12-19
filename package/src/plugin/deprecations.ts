@@ -195,3 +195,73 @@ export function modernize(config: Readonly<Record<string, unknown>>): {
 		origins: Object.fromEntries(sources),
 	};
 }
+
+/** The parts of `peerDependencyRules` the author used, and what each means for pnpm 13. */
+const PEER_RULE_NOTES: ReadonlyArray<{ readonly parts: ReadonlyArray<string>; readonly note: string }> = [
+	{
+		parts: ["allowedVersions", "allowedVersionsFromCatalogs"],
+		note: 'An overrides entry "<parent>><peer>:peer" replaces the declared range instead of adding to it, so list every version you accept.',
+	},
+	{
+		parts: ["allowAny"],
+		note: '"<peer>:peer": "*" widens the declared range and changes peer resolution.',
+	},
+	{
+		parts: ["ignoreMissing"],
+		note: 'It has no equivalent: "<peer>:peer": "-" removes the peer, so the package stops receiving it.',
+	},
+];
+
+/** Whether the author put something in a `peerDependencyRules` part: a non-empty list or map, or a directive. */
+const isUsed = (part: unknown): boolean => {
+	if (part === undefined || part === null) return false;
+	if (Array.isArray(part)) return part.length > 0;
+	if (typeof part === "object") return Object.keys(part).length > 0;
+	return true;
+};
+
+/** What the author used of `peerDependencyRules`, as the notes that apply. */
+function peerRuleNotes(value: unknown): string[] {
+	if (typeof value !== "object" || value === null) return [];
+	const rules = value as Record<string, unknown>;
+	return PEER_RULE_NOTES.filter(({ parts }) => parts.some((part) => isUsed(rules[part]))).map(({ note }) => note);
+}
+
+/**
+ * One warning for each deprecated setting the author set that stays in the
+ * config: pnpm 12 deprecates it, pnpm 13 does not read it, and nothing here
+ * moves it to a successor. Judged from the config as authored, so the nested
+ * `overrides` and `catalog` forms, which pnpm 12 does not deprecate, never
+ * warn; a setting `modernize` already took out of the config has its own
+ * warning, and a value the kit lists as unreported (`dedupePeerDependents:
+ * false`) says nothing.
+ *
+ * @remarks
+ * The advice is the kit's pnpm 12 text for the setting. `peerDependencyRules`
+ * adds one sentence for each part the author used, since the successor in
+ * `overrides` does not behave the same.
+ *
+ * @param authored - The config as authored, before the second forms are desugared.
+ * @param modernized - The config after {@link modernize}; a setting it removed is not repeated.
+ *
+ * @internal
+ */
+export function deprecationWarnings(
+	authored: Readonly<Record<string, unknown>>,
+	modernized: Readonly<Record<string, unknown>>,
+): readonly string[] {
+	const warnings: string[] = [];
+	for (const setting of Object.keys(authored)) {
+		if (authored[setting] === undefined || !Object.hasOwn(FIELD_REGISTRY, setting)) continue;
+		if (!Object.hasOwn(modernized, setting)) continue;
+		const deprecation = PnpmSettingsCatalog.entries[setting as keyof typeof PnpmSettingsCatalog.entries].deprecation;
+		if (Option.isNone(deprecation)) continue;
+		const { value } = unwrap(authored[setting]);
+		if (deprecation.value.unreportedValues.some((unreported) => isDeepStrictEqual(unreported, value))) continue;
+		const advice = deprecation.value.advice[12]?.replace(/[\s.]+$/, "");
+		const lead = `\`${setting}\` is deprecated in pnpm 12 and not read by pnpm 13`;
+		const notes = setting === "peerDependencyRules" ? peerRuleNotes(value) : [];
+		warnings.push([advice === undefined ? `${lead}.` : `${lead}: ${advice}.`, ...notes].join(" "));
+	}
+	return warnings;
+}

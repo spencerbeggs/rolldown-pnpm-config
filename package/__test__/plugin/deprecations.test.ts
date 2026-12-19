@@ -1,5 +1,23 @@
+import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
+import { Effect, Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { modernize } from "../../src/plugin/deprecations.js";
+import { deprecationWarnings, modernize } from "../../src/plugin/deprecations.js";
+import { freeze } from "../../src/plugin/freeze.js";
+
+/** The kit's pnpm 12 advice for a deprecated setting, read from the catalog. */
+const adviceFor = (setting: string): string =>
+	Option.getOrThrow(PnpmSettingsCatalog.entries[setting as keyof typeof PnpmSettingsCatalog.entries].deprecation)
+		.advice[12] as string;
+
+const PEER_TAIL = {
+	allowedVersions:
+		'An overrides entry "<parent>><peer>:peer" replaces the declared range instead of adding to it, so list every version you accept.',
+	allowAny: '"<peer>:peer": "*" widens the declared range and changes peer resolution.',
+	ignoreMissing: 'It has no equivalent: "<peer>:peer": "-" removes the peer, so the package stops receiving it.',
+};
+
+const warningsOf = (config: Record<string, unknown>): readonly string[] =>
+	Effect.runSync(freeze({ name: "@test/cfg", catalogs: {}, ...config } as never)).warnings;
 
 describe("modernize", () => {
 	it("moves auditLevel and auditConfig into audit", () => {
@@ -140,5 +158,120 @@ describe("modernize", () => {
 		const input = { auditLevel: "high" };
 		modernize(input);
 		expect(input).toEqual({ auditLevel: "high" });
+	});
+});
+
+describe("deprecationWarnings", () => {
+	it("says a kept setting is deprecated, with the kit's pnpm 12 advice", () => {
+		const authored = { ignoredOptionalDependencies: ["a"] };
+		const advice = adviceFor("ignoredOptionalDependencies").replace(/\.$/, "");
+		expect(deprecationWarnings(authored, authored)).toEqual([
+			`\`ignoredOptionalDependencies\` is deprecated in pnpm 12 and not read by pnpm 13: ${advice}.`,
+		]);
+	});
+
+	it("gives one warning for each kept setting, in the order they were authored", () => {
+		const authored = { dedupePeers: true, cleanupUnusedCatalogs: true };
+		const warnings = deprecationWarnings(authored, authored);
+		expect(warnings).toHaveLength(2);
+		expect(warnings[0]).toContain("`dedupePeers`");
+		expect(warnings[1]).toContain("`cleanupUnusedCatalogs`");
+	});
+
+	it("does not repeat a setting that was converted", () => {
+		const authored = { auditLevel: "high" };
+		expect(deprecationWarnings(authored, {})).toEqual([]);
+	});
+
+	it("does not warn about a value the kit lists as unreported", () => {
+		expect(deprecationWarnings({ dedupePeerDependents: false }, { dedupePeerDependents: false })).toEqual([]);
+		expect(deprecationWarnings({ dedupePeerDependents: true }, { dedupePeerDependents: true })).toHaveLength(1);
+	});
+
+	it("judges a wrapped field by its inner value", () => {
+		const unreported = { dedupePeerDependents: { value: false, enforcement: "warn" } };
+		expect(deprecationWarnings(unreported, unreported)).toEqual([]);
+		const reported = { dedupePeerDependents: { value: true, enforcement: "warn" } };
+		expect(deprecationWarnings(reported, reported)).toHaveLength(1);
+	});
+
+	it("says nothing about a setting that is not deprecated", () => {
+		const authored = { strictPeerDependencies: true, audit: { level: "high" } };
+		expect(deprecationWarnings(authored, authored)).toEqual([]);
+	});
+
+	it("adds only the peerDependencyRules lines for the parts the author used", () => {
+		const head = `\`peerDependencyRules\` is deprecated in pnpm 12 and not read by pnpm 13: ${adviceFor("peerDependencyRules")}.`;
+		const only = (rules: Record<string, unknown>) => {
+			const authored = { peerDependencyRules: rules };
+			return deprecationWarnings(authored, authored);
+		};
+		expect(only({ allowedVersions: { "a>b": "1" } })).toEqual([`${head} ${PEER_TAIL.allowedVersions}`]);
+		expect(only({ allowedVersionsFromCatalogs: { catalog: "c", peer: "p" } })).toEqual([
+			`${head} ${PEER_TAIL.allowedVersions}`,
+		]);
+		expect(only({ allowAny: ["react"] })).toEqual([`${head} ${PEER_TAIL.allowAny}`]);
+		expect(only({ ignoreMissing: ["react"] })).toEqual([`${head} ${PEER_TAIL.ignoreMissing}`]);
+		expect(only({})).toEqual([head]);
+	});
+
+	it("prints all three peerDependencyRules lines in one warning", () => {
+		const authored = {
+			peerDependencyRules: { value: { allowedVersions: { "a>b": "1" }, allowAny: ["x"], ignoreMissing: ["y"] } },
+		};
+		const [warning, ...rest] = deprecationWarnings(authored, authored);
+		expect(rest).toEqual([]);
+		expect(warning).toBe(
+			`\`peerDependencyRules\` is deprecated in pnpm 12 and not read by pnpm 13: ${adviceFor("peerDependencyRules")}. ${PEER_TAIL.allowedVersions} ${PEER_TAIL.allowAny} ${PEER_TAIL.ignoreMissing}`,
+		);
+	});
+});
+
+describe("freeze warnings", () => {
+	it("gives the converted warning and no kept warning for a converted setting", () => {
+		expect(warningsOf({ auditLevel: "high" })).toEqual([
+			"`auditLevel` is deprecated in pnpm 12 and not read by pnpm 13; it was converted to `audit.level`.",
+		]);
+	});
+
+	it("gives one warning, the removed one, for sideEffectsCacheReadonly: false", () => {
+		expect(warningsOf({ sideEffectsCacheReadonly: false })).toEqual([
+			"`sideEffectsCacheReadonly` is deprecated in pnpm 12 and not read by pnpm 13; it was removed because its value is what pnpm does without it.",
+		]);
+	});
+
+	it("warns about a kept setting after the converted ones", () => {
+		const warnings = warningsOf({ ignoredOptionalDependencies: ["a"], auditLevel: "high" });
+		expect(warnings).toHaveLength(2);
+		expect(warnings[0]).toContain("it was converted to `audit.level`");
+		expect(warnings[1]).toContain("`ignoredOptionalDependencies` is deprecated");
+	});
+
+	it("does not warn about overrides written as { rules, unused }", () => {
+		expect(warningsOf({ overrides: { rules: { a: "1" }, unused: "warn" } })).toEqual([]);
+	});
+
+	it("does not warn about a catalog written as { entries, unused }", () => {
+		expect(warningsOf({ catalog: { entries: { a: "^1" }, unused: "prune" } })).toEqual([]);
+	});
+
+	it("warns about warnUnusedOverrides and catalogPrune when they are written as settings", () => {
+		const warnings = warningsOf({ warnUnusedOverrides: true, catalogPrune: true });
+		expect(warnings).toHaveLength(2);
+		expect(warnings[0]).toContain("`warnUnusedOverrides`");
+		expect(warnings[1]).toContain("`catalogPrune`");
+	});
+
+	it("does not warn about dedupePeerDependents: false", () => {
+		expect(warningsOf({ dedupePeerDependents: false })).toEqual([]);
+	});
+
+	it("warns once about peerDependencyRules, kept as authored", () => {
+		const out = Effect.runSync(
+			freeze({ name: "@test/cfg", catalogs: {}, peerDependencyRules: { allowAny: ["react"] } } as never),
+		);
+		expect(out.warnings).toHaveLength(1);
+		expect(out.warnings[0]).toContain("`peerDependencyRules` is deprecated");
+		expect(out.base.peerDependencyRules).toEqual({ allowAny: ["react"] });
 	});
 });

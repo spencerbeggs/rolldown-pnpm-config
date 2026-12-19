@@ -452,3 +452,30 @@ export const plugin = PnpmConfigPlugin({
 		}).pipe(provideNodeFs),
 	);
 });
+
+it.effect("returns the deprecation warnings the config earns, and none for a current one", () =>
+	Effect.gen(function* () {
+		const dir = mkdtempSync(join(tmpdir(), "rpc-export-dep-"));
+		const workspacePath = join(dir, "pnpm-workspace.yaml");
+		writeFileSync(workspacePath, "packages:\n  - pkg/*\n", "utf8");
+		const configFile = join(dir, "savvy.build.ts");
+		writeFileSync(
+			configFile,
+			`import { PnpmConfigPlugin } from "rolldown-pnpm-config";
+export const plugin = PnpmConfigPlugin({
+ name: "@test/cfg",
+ catalogs: { silk: { packages: { typescript: "^5.9.0" } } },
+ auditLevel: "high",
+ ignoredOptionalDependencies: ["fsevents"],
+});
+`,
+			"utf8",
+		);
+		const deprecated = yield* runExport({ configFile, workspacePath, preview: true });
+		expect(deprecated.warnings).toHaveLength(2);
+		expect(deprecated.warnings[0]).toContain("`auditLevel` is deprecated in pnpm 12");
+		expect(deprecated.warnings[1]).toContain("`ignoredOptionalDependencies` is deprecated in pnpm 12");
+		const { configFile: current } = setup();
+		expect((yield* runExport({ configFile: current, workspacePath, preview: true })).warnings).toEqual([]);
+	}).pipe(provideNodeFs),
+);

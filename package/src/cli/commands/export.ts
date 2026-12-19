@@ -53,7 +53,14 @@ export function runExport(opts: {
 	preview: boolean;
 	full?: boolean;
 }): Effect.Effect<
-	{ path: string; rendered: string; written: boolean; diff: BlockOf<"Lines">; report: PatchReconcileReport },
+	{
+		path: string;
+		rendered: string;
+		written: boolean;
+		diff: BlockOf<"Lines">;
+		report: PatchReconcileReport;
+		warnings: readonly string[];
+	},
 	ExportError,
 	FileSystem.FileSystem | Path.Path
 > {
@@ -67,7 +74,7 @@ export function runExport(opts: {
 		// local-path merge below both read the same owned-patch list.
 		const owned = discoverOwnedPatches(pluginConfig, dirname(opts.configFile));
 		const resolvedConfig = withResolvedBuildPatches(pluginConfig, dirname(opts.configFile), owned);
-		const { base, manifest } = yield* freeze(resolvedConfig).pipe(
+		const { base, manifest, warnings } = yield* freeze(resolvedConfig).pipe(
 			Effect.mapError((e) => new ExportError({ message: e.message })),
 		);
 		const managed: Record<string, unknown> = {};
@@ -126,11 +133,11 @@ export function runExport(opts: {
 		);
 		const diff = renderExportDiff(tree, { full: opts.full ?? false });
 
-		if (opts.preview) return { path, rendered, written: false, diff, report };
+		if (opts.preview) return { path, rendered, written: false, diff, report, warnings };
 		yield* AtomicFile.write(path, rendered).pipe(
 			Effect.mapError(() => new ExportError({ message: `Cannot write ${path}` })),
 		);
-		return { path, rendered, written: true, diff, report };
+		return { path, rendered, written: true, diff, report, warnings };
 	});
 }
 
@@ -172,6 +179,7 @@ export const exportCommand = Command.make(
 			if (dryRun)
 				yield* printView(result.diff, { legend: legend(), heading: `${result.path} (dry run — not written)` });
 			else yield* CliMessage.success(`Exported to ${result.path}`);
+			for (const warning of result.warnings) yield* CliMessage.warning(warning);
 			for (const k of result.report.staleEntries) yield* CliMessage.warning(`patch entry "${k}" has no file on disk`);
 			for (const k of result.report.keyMismatches) {
 				yield* CliMessage.warning(`patch entry "${k}" does not match its filename`);

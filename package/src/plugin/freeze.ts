@@ -8,7 +8,7 @@ import type { ManagedField } from "../registry.js";
 import { FIELD_REGISTRY, FIELD_SCHEMAS, declaredSourcesOf, prefilledOf } from "../registry.js";
 import type { Base, Enforcement, Manifest, ManifestOptions } from "../runtime/types.js";
 import { resolvePeerDependencyRules } from "./allowed-versions.js";
-import { modernize, sameSuccessorOf } from "./deprecations.js";
+import { deprecationWarnings, modernize, sameSuccessorOf } from "./deprecations.js";
 import { contradictingOverride, mergeOverrides, resolveFamilies } from "./families.js";
 import { SUB_KEYS, desugarSecondForms, isWrappedField } from "./second-forms.js";
 import { syncedCatalogNames } from "./synced-catalogs.js";
@@ -297,7 +297,13 @@ export function freeze(
 			catch: (error) => new ConfigError({ message: Fmt.describe(error) }),
 		});
 		const config = modern.config as unknown as PluginConfig;
-		const { warnings, origins } = modern;
+		const { origins } = modern;
+		// What was converted, then what stays: judged from the config as authored,
+		// so a nested form pnpm 12 does not deprecate never warns.
+		const warnings = [
+			...modern.warnings,
+			...deprecationWarnings(authored as unknown as Record<string, unknown>, modern.config),
+		];
 		// The directive's catalog-wide pins are gone: a family with owners scopes
 		// them, and a plain override still writes anything else.
 		if (Object.hasOwn(config, "overridesFromCatalogs")) {

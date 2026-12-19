@@ -104,6 +104,28 @@ export const plugin = PnpmConfigPlugin({
 		expect(yaml).toContain("effect: ^4.0.0");
 	});
 
+	it("warns on stderr about a deprecated setting and still exports", async () => {
+		const cwd = workspaceCopy();
+		writeFileSync(
+			join(cwd, "pnpm.config.ts"),
+			`import { PnpmConfigPlugin } from "rolldown-pnpm-config";
+
+export const plugin = PnpmConfigPlugin({
+	name: "@e2e/config",
+	catalogs: { default: { packages: { typescript: "^5.9.0" } } },
+	auditLevel: "high",
+});
+`,
+		);
+		const r = await runBin(["export"], { cwd });
+		expect(r.exitCode).toBe(0);
+		expect(r.stdout.trim()).toBe(`✓ Exported to ${join(cwd, "pnpm-workspace.yaml")}`);
+		expect(r.stderr).toContain(
+			"`auditLevel` is deprecated in pnpm 12 and not read by pnpm 13; it was converted to `audit.level`.",
+		);
+		expect(readFileSync(join(cwd, "pnpm-workspace.yaml"), "utf8")).toContain("level: high");
+	});
+
 	it("keeps --check --format json's one-document contract even when no config is found", async () => {
 		const r = await runBin(["upgrade", "--check", "--format", "json", "--ci"]);
 		expect(r.exitCode).toBe(1);
