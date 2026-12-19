@@ -1,4 +1,5 @@
-import { Predicate, Schema } from "effect";
+import { Schema } from "effect";
+import { isMapping } from "../is-mapping.js";
 import { FIELD_SCHEMAS } from "../registry.js";
 
 const isSettingValue = Schema.is(FIELD_SCHEMAS.patchedDependencies);
@@ -17,8 +18,6 @@ export const PATCH_SHAPE_MESSAGE =
 
 type PatchMap = Record<string, unknown>;
 
-const isMap = (value: unknown): value is PatchMap => Predicate.isObject(value) && !Array.isArray(value);
-
 /**
  * True for pnpm 12's `{ rules, unused }` section, told from a plain map by its
  * value types: `rules` holds a mapping, or is absent (a bare `rules:` is null,
@@ -28,8 +27,8 @@ const isMap = (value: unknown): value is PatchMap => Predicate.isObject(value) &
  * @internal
  */
 export function isPatchSection(value: unknown): value is PatchMap {
-	if (!isMap(value)) return false;
-	if (value.rules !== undefined && value.rules !== null) return isMap(value.rules);
+	if (!isMapping(value)) return false;
+	if (value.rules !== undefined && value.rules !== null) return isMapping(value.rules);
 	return isUnusedPolicy(value.unused);
 }
 
@@ -57,14 +56,14 @@ export function mixedSectionError(value: unknown): string | undefined {
  */
 export function patchShapeError(value: unknown): string | undefined {
 	if (isPatchSection(value)) return PATCH_SHAPE_MESSAGE;
-	if (isMap(value) && Object.values(value).some(isMap)) return PATCH_SHAPE_MESSAGE;
+	if (isMapping(value) && Object.values(value).some(isMapping)) return PATCH_SHAPE_MESSAGE;
 	return undefined;
 }
 
 /** The patch entries a file holds: a section's `rules`, or the map itself. */
 function entriesOf(value: unknown): PatchMap {
-	if (isPatchSection(value)) return isMap(value.rules) ? value.rules : {};
-	return isMap(value) ? value : {};
+	if (isPatchSection(value)) return isMapping(value.rules) ? value.rules : {};
+	return isMapping(value) ? value : {};
 }
 
 /**
@@ -78,7 +77,7 @@ export function flattenPatches(value: unknown): PatchMap {
 	return Object.fromEntries(
 		Object.entries(entriesOf(value)).map(([key, entry]) => [
 			key,
-			isMap(entry) && typeof entry.path === "string" ? entry.path : entry,
+			isMapping(entry) && typeof entry.path === "string" ? entry.path : entry,
 		]),
 	);
 }
@@ -105,7 +104,7 @@ export function foldPatches(original: unknown, flat: PatchMap): unknown {
 	const rules = Object.fromEntries(
 		Object.entries(flat).map(([key, path]) => {
 			const entry = held[key];
-			if (!isMap(entry) || typeof path !== "string") return [key, path];
+			if (!isMapping(entry) || typeof path !== "string") return [key, path];
 			return [key, entry.path === path ? entry : { ...entry, path }];
 		}),
 	);

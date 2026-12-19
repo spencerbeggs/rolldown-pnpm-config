@@ -1,6 +1,6 @@
 import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
 import { Effect, Option } from "effect";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { deprecationWarnings, modernize } from "../../src/plugin/deprecations.js";
 import { freeze } from "../../src/plugin/freeze.js";
 
@@ -20,7 +20,22 @@ const PEER_TAIL = {
 const warningsOf = (config: Record<string, unknown>): readonly string[] =>
 	Effect.runSync(freeze({ name: "@test/cfg", catalogs: {}, ...config } as never)).warnings;
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("modernize", () => {
+	it("throws when the kit leaves a part it names no setting to leave out for", () => {
+		const convert = vi.spyOn(PnpmSettingsCatalog, "convertDeprecated");
+		convert.mockImplementation((settings) => {
+			if (convert.mock.calls.length > 3) throw new Error("looped");
+			return {
+				settings: { ...settings, stranger: 1 },
+				converted: [{ setting: "stranger", to: ["audit.level"], outcome: "moved" }],
+				unconverted: [],
+			} as never;
+		});
+		expect(() => modernize({ auditLevel: "high" })).toThrow(/Cannot convert `stranger`/);
+	});
+
 	it("moves auditLevel and auditConfig into audit", () => {
 		const r = modernize({ auditLevel: "high", auditConfig: { ignoreGhsas: ["GHSA-aaaa-bbbb-cccc"] } });
 		expect(r.config).toEqual({ audit: { level: "high", ignore: ["GHSA-aaaa-bbbb-cccc"] } });

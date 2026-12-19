@@ -6,10 +6,9 @@
  * @packageDocumentation
  */
 
+import { isMapping } from "../is-mapping.js";
 import { sameSuccessorOf } from "../plugin/deprecations.js";
 import { SUB_KEYS, secondFormOf } from "../plugin/second-forms.js";
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * The file's nested object with its container replaced by `container` and each
@@ -45,11 +44,11 @@ function nest(
 
 /** Each catalog the file holds in pnpm 13's `{ entries, unused }` form, written back in it. */
 function nestNamed(catalogs: unknown, file: unknown): unknown {
-	if (!isRecord(catalogs) || !isRecord(file)) return catalogs;
+	if (!isMapping(catalogs) || !isMapping(file)) return catalogs;
 	return Object.fromEntries(
 		Object.entries(catalogs).map(([name, entries]) => {
 			const held = file[name];
-			return isRecord(entries) && isRecord(held) && secondFormOf(held, "catalog") === "nested"
+			return isMapping(entries) && isMapping(held) && secondFormOf(held, "catalog") === "nested"
 				? [name, { ...held, entries }]
 				: [name, entries];
 		}),
@@ -63,7 +62,7 @@ function nestNamed(catalogs: unknown, file: unknown): unknown {
  * @internal
  */
 export function nestsIn(file: Record<string, unknown>, setting: "overrides" | "catalog"): boolean {
-	const named = setting === "catalog" && isRecord(file.catalogs) ? Object.values(file.catalogs) : [];
+	const named = setting === "catalog" && isMapping(file.catalogs) ? Object.values(file.catalogs) : [];
 	return [file[setting], ...named].some((value) => secondFormOf(value, setting) === "nested");
 }
 
@@ -78,12 +77,12 @@ export function nestsIn(file: Record<string, unknown>, setting: "overrides" | "c
 export function withPrunePolicy(file: Record<string, unknown>, prune: boolean): Record<string, unknown> {
 	const unused = prune ? "prune" : "ignore";
 	const apply = (catalog: unknown): unknown =>
-		isRecord(catalog) && secondFormOf(catalog, "catalog") === "nested" ? { ...catalog, unused } : catalog;
+		isMapping(catalog) && secondFormOf(catalog, "catalog") === "nested" ? { ...catalog, unused } : catalog;
 	const successor = sameSuccessorOf("catalogPrune");
 	const kept = Object.entries(file).filter(([name]) => sameSuccessorOf(name) !== successor);
 	const out: Record<string, unknown> = { ...Object.fromEntries(kept), catalogPrune: prune };
 	if ("catalog" in file) out.catalog = apply(file.catalog);
-	if (isRecord(file.catalogs)) {
+	if (isMapping(file.catalogs)) {
 		out.catalogs = Object.fromEntries(Object.entries(file.catalogs).map(([name, catalog]) => [name, apply(catalog)]));
 	}
 	return out;
@@ -114,16 +113,16 @@ export function respellForFile(
 	const catalogForm = secondFormOf(fileCatalog, "catalog");
 	const nestedOverrides = secondFormOf(fileOverrides, "overrides") === "nested";
 	const nestedNamed =
-		isRecord(parsed.catalogs) &&
+		isMapping(parsed.catalogs) &&
 		Object.values(parsed.catalogs).some((catalog) => secondFormOf(catalog, "catalog") === "nested");
 	if (catalogForm === undefined && !nestedOverrides && !nestedNamed) return { effective, parsed };
 
 	const out: Record<string, unknown> = { ...effective };
 	let base = parsed;
 
-	if (isRecord(fileCatalog)) {
-		const entries = isRecord(out.catalogs) ? out.catalogs.default : undefined;
-		if (isRecord(out.catalogs) && "default" in out.catalogs) {
+	if (isMapping(fileCatalog)) {
+		const entries = isMapping(out.catalogs) ? out.catalogs.default : undefined;
+		if (isMapping(out.catalogs) && "default" in out.catalogs) {
 			const { default: _, ...named } = out.catalogs;
 			if (Object.keys(named).length > 0) out.catalogs = named;
 			else delete out.catalogs;
@@ -133,7 +132,7 @@ export function respellForFile(
 		} else if (entries !== undefined) {
 			out.catalog = entries;
 		}
-		if (isRecord(parsed.catalogs) && "default" in parsed.catalogs) {
+		if (isMapping(parsed.catalogs) && "default" in parsed.catalogs) {
 			const { default: _, ...named } = parsed.catalogs;
 			base = { ...parsed, catalogs: named };
 		}
@@ -143,7 +142,7 @@ export function respellForFile(
 		out.catalogs = nestNamed(out.catalogs, parsed.catalogs);
 	}
 
-	if (nestedOverrides && isRecord(fileOverrides) && ("overrides" in out || "warnUnusedOverrides" in out)) {
+	if (nestedOverrides && isMapping(fileOverrides) && ("overrides" in out || "warnUnusedOverrides" in out)) {
 		out.overrides = nest("overrides", out, fileOverrides, out.overrides ?? fileOverrides.rules, parsed);
 	}
 

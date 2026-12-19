@@ -54,6 +54,11 @@ const pick = (settings: Settings, names: ReadonlySet<string>): Record<string, un
  * keeps all of its keys, while the part pnpm reads also goes to `audit`, where
  * a managed `audit` would otherwise hide it.
  *
+ * @remarks
+ * The build's `convert` leaves such a setting out of the conversion instead, so
+ * that validation refuses it. A workspace file holds the repository's own
+ * settings: nothing in it may be lost, and nothing in it fails an export.
+ *
  * @internal
  */
 export function convertWhole(

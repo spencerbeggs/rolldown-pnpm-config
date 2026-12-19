@@ -89,6 +89,14 @@ function warningFor(conversion: PnpmSettingConversion): string {
  * in, as plain values. A setting the kit takes only in part (`auditConfig`
  * with a key pnpm does not read) is left out and the run repeated, so such a
  * setting is converted none at all and stays as authored.
+ *
+ * @remarks
+ * Export's `convertWhole` keeps both halves of such a setting instead. Here the
+ * author can still fix the config, so validation has to see the setting whole
+ * and refuse the key by its name; a workspace file is not ours to refuse.
+ *
+ * @throws `Error` when a partial conversion names no setting in `successors`,
+ * since leaving it out would change nothing and the loop would not end.
  */
 function convert(config: Readonly<Record<string, unknown>>, successors: Map<string, string>) {
 	for (;;) {
@@ -103,7 +111,12 @@ function convert(config: Readonly<Record<string, unknown>>, successors: Map<stri
 		const result = PnpmSettingsCatalog.convertDeprecated(document, 12);
 		const partial = result.converted.filter((conversion) => Object.hasOwn(result.settings, conversion.setting));
 		if (partial.length === 0) return { authored, result };
-		for (const conversion of partial) successors.delete(conversion.setting);
+		const removed = partial.filter(({ setting }) => successors.delete(setting));
+		if (removed.length === 0) {
+			throw new Error(
+				`Cannot convert ${quote(partial.map(({ setting }) => setting))}: only a part of it has a successor.`,
+			);
+		}
 	}
 }
 

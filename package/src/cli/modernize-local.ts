@@ -6,7 +6,7 @@
  * @packageDocumentation
  */
 
-import { Predicate } from "effect";
+import { isMapping } from "../is-mapping.js";
 import { FLAT_SUCCESSORS, sameSuccessorOf, topOf } from "../plugin/deprecations.js";
 import { SUB_KEYS } from "../plugin/second-forms.js";
 import { WORKSPACE_FIELDS } from "../registry.js";
@@ -19,8 +19,6 @@ interface Directive {
 	readonly value?: unknown;
 	readonly strategy?: "union" | "difference" | "merge" | "rewrite";
 }
-
-const isMap = (value: unknown): value is Settings => Predicate.isObject(value) && !Array.isArray(value);
 
 const without = (map: Settings, keys: ReadonlyArray<string>): Settings =>
 	Object.fromEntries(Object.entries(map).filter(([key]) => !keys.includes(key)));
@@ -76,7 +74,7 @@ interface Sides {
 /** Remove `keys` from the section `top` of one side, when it is a mapping. */
 function removeKeys(side: Settings, top: string, keys: ReadonlyArray<string>): void {
 	const section = side[top];
-	if (isMap(section)) side[top] = without(section, keys);
+	if (isMapping(section)) side[top] = without(section, keys);
 }
 
 /**
@@ -93,7 +91,7 @@ function applyDeprecated({ managed, local, file }: Sides, setting: string, path:
 		// Keep the managed value and drop the file's own, where there is a managed one.
 		if (key === undefined) {
 			if (managed[top] !== undefined) delete file[top];
-		} else if (isMap(managed[top]) && managed[top][key] !== undefined) removeKeys(file, top, [key]);
+		} else if (isMapping(managed[top]) && managed[top][key] !== undefined) removeKeys(file, top, [key]);
 		delete local[setting];
 		return;
 	}
@@ -110,13 +108,13 @@ function applyDeprecated({ managed, local, file }: Sides, setting: string, path:
 
 	const section = settings[top];
 	if (strategy === "difference") {
-		const keys = isMap(section) ? Object.keys(section) : [];
+		const keys = isMapping(section) ? Object.keys(section) : [];
 		removeKeys(managed, top, keys);
 		removeKeys(file, top, keys);
 	} else if (converted.outcome === "dropped") {
 		// pnpm's behaviour without the setting: undo the managed value.
 		if (strategy === undefined && key !== undefined) removeKeys(managed, top, [key]);
-	} else if (isMap(section) && isMap(managed[top]) && (key !== undefined || strategy !== undefined)) {
+	} else if (isMapping(section) && isMapping(managed[top]) && (key !== undefined || strategy !== undefined)) {
 		managed[top] = { ...managed[top], ...section };
 	} else {
 		managed[top] = section;
