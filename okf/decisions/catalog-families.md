@@ -34,13 +34,15 @@ x-okfit-integrity:
     body: 4c5f5d5a2d305c70
   verified:
     by: human:spencer
-    at: 2026-12-03T19:16:36Z
-    content: 32bee825961b37cf
+    at: 2026-12-19T19:55:19Z
+    content: c78fa6853a2af2c7
 verified:
   - by: human:spencer
     at: 2026-11-30T23:59:13Z
   - by: human:spencer
     at: 2026-12-03T19:16:36Z
+  - by: human:spencer
+    at: 2026-12-19T19:55:19Z
 ---
 
 # A catalog declares locked families whose overrides are scoped to their owners

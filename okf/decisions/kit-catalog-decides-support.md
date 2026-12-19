@@ -29,11 +29,13 @@ x-okfit-integrity:
     body: 17ad37fcd63040e7
   verified:
     by: human:spencer
-    at: 2026-11-30T23:59:17Z
-    content: 6e39e728b220f1e0
+    at: 2026-12-19T19:55:21Z
+    content: 0f776da7ce577296
 verified:
   - by: human:spencer
     at: 2026-11-30T23:59:17Z
+  - by: human:spencer
+    at: 2026-12-19T19:55:21Z
 ---
 
 # The kit's settings catalog decides what the plugin supports

@@ -27,6 +27,13 @@ sources:
 x-okfit-integrity:
   generated:
     body: d241dd079415c417
+  verified:
+    by: human:spencer
+    at: 2026-12-19T19:55:22Z
+    content: ab923a21fefcd61d
+verified:
+  - by: human:spencer
+    at: 2026-12-19T19:55:22Z
 ---
 
 # A managed value beats a default pnpm filled in
