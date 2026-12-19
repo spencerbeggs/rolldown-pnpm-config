@@ -1,7 +1,10 @@
+import { dirname, join } from "node:path";
 import { Fmt } from "@effected/cli-kit";
 import { PnpmWorkspaceFile } from "@effected/pnpm";
 import { Effect, FileSystem, Predicate } from "effect";
 import { evaluatePluginConfig } from "./evaluate.js";
+import type { TargetPnpm } from "./target-pnpm.js";
+import { targetPnpm } from "./target-pnpm.js";
 
 /** A statically evaluated plugin config plus the workspace file it targets. @internal */
 export interface LoadedConfig {
@@ -17,7 +20,19 @@ export interface LoadedConfig {
 	readonly source: string;
 	/** The workspace file, ready to write a new mapping over its text (empty when it does not exist yet). */
 	readonly file: PnpmWorkspaceFile;
+	/** The pnpm the `package.json` beside the workspace file pins. */
+	readonly target: TargetPnpm;
 }
+
+/** The pinned pnpm; a missing or unreadable `package.json` pins nothing. */
+const readTargetPnpm = Effect.fn("loadConfig.readTargetPnpm")(function* (dir: string) {
+	const fs = yield* FileSystem.FileSystem;
+	const manifest = yield* fs.readFileString(join(dir, "package.json")).pipe(
+		Effect.flatMap((text) => Effect.try((): unknown => JSON.parse(text))),
+		Effect.orElseSucceed(() => undefined),
+	);
+	return targetPnpm(manifest);
+});
 
 /**
  * The prologue shared by `export` and `preview`: read and statically evaluate
@@ -55,6 +70,7 @@ export function loadConfigAndWorkspace<E>(
 		const file = yield* PnpmWorkspaceFile.parse(source).pipe(Effect.mapError(cannotRead));
 		const parsed: Record<string, unknown> = { ...file.value };
 		const localCfg = Predicate.isObject(config.local) ? config.local : undefined;
-		return { config, localCfg, path, parsed, source, file };
+		const target = yield* readTargetPnpm(dirname(path));
+		return { config, localCfg, path, parsed, source, file, target };
 	});
 }

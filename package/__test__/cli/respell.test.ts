@@ -72,6 +72,23 @@ describe("respellForFile", () => {
 		expect(out.effective.overrides).toEqual({ rules: { a: "1" }, unused: "warn" });
 	});
 
+	it("keeps a sub-key's twin at the top level when that is where the file sets it", () => {
+		const out = respellForFile(
+			{ catalogs: { default: { a: "1" } }, catalogMode: "strict" },
+			{ catalog: { entries: { a: "1" }, unused: "prune" }, catalogMode: "prefer" },
+		);
+		expect(out.effective).toEqual({ catalog: { entries: { a: "1" }, unused: "prune" }, catalogMode: "strict" });
+	});
+
+	it("writes a named catalog back in the nested form the file has", () => {
+		const parsed = { catalogs: { x: { entries: { b: "1" }, unused: "prune" }, y: { c: "1" } } };
+		const effective = { catalogs: { x: { a: "1", b: "1" }, y: { c: "2" } } };
+		expect(respellForFile(effective, parsed).effective.catalogs).toEqual({
+			x: { entries: { a: "1", b: "1" }, unused: "prune" },
+			y: { c: "2" },
+		});
+	});
+
 	it("writes flat overrides and the top-level setting when the file is flat", () => {
 		const effective = { overrides: { a: "1" }, warnUnusedOverrides: true };
 		const parsed = { overrides: { b: "2" } };

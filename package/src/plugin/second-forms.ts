@@ -9,12 +9,10 @@
 import type { PnpmPackageMapRead, PnpmPackageMapSetting } from "@effected/pnpm";
 import { PnpmPackageMap } from "@effected/pnpm";
 import { Result } from "effect";
+import { isMapping } from "../is-mapping.js";
 
 /** Keys recognized by the wrapped `{ value, enforcement?, excludeByRepo? }` form. */
 const WRAPPED_KEYS = new Set(["value", "enforcement", "excludeByRepo"]);
-
-const isRecord = (input: unknown): input is Record<string, unknown> =>
-	typeof input === "object" && input !== null && !Array.isArray(input);
 
 /**
  * True only when `input` is the wrapped `{ value, enforcement?, excludeByRepo? }`
@@ -27,7 +25,7 @@ const isRecord = (input: unknown): input is Record<string, unknown> =>
  * @internal
  */
 export function isWrappedField(input: unknown): input is { value: unknown } {
-	if (!isRecord(input)) return false;
+	if (!isMapping(input)) return false;
 	const keys = Object.keys(input);
 	return keys.includes("value") && keys.every((k) => WRAPPED_KEYS.has(k));
 }
@@ -46,7 +44,11 @@ export type CatalogShape = "declaration" | "map";
  * @internal
  */
 export interface DesugarOptions {
-	/** `"declaration"` (default) folds `catalog` as `{ packages }`; `"map"` writes the plain entries. */
+	/**
+	 * `"declaration"` (default) folds `catalog` as `{ packages }`; `"map"` writes
+	 * the plain entries, and reads a named catalog in pnpm 13's
+	 * `{ entries, unused }` form as its entries.
+	 */
 	readonly catalogShape?: CatalogShape;
 	/**
 	 * What a nested sub-key beside its twin setting does: `"error"` (default)
@@ -93,7 +95,7 @@ function readSection(where: string, field: PnpmPackageMapSetting, value: unknown
  * @internal
  */
 export function secondFormOf(value: unknown, field: PnpmPackageMapSetting): "nested" | "flat" | undefined {
-	if (!isRecord(value)) return undefined;
+	if (!isMapping(value)) return undefined;
 	return PnpmPackageMap.read(value, field).section ? "nested" : "flat";
 }
 
@@ -140,6 +142,8 @@ function flattenOverrides(value: unknown, twins: Twins): unknown {
  * settings the plugin manages: `overrides` becomes its flat map, `catalog` folds
  * into `catalogs.default` (shaped by `catalogShape`), and the sub-keys set
  * `warnUnusedOverrides`, `catalogMode`, `saveCatalogName` and `catalogPrune`.
+ * Under `catalogShape: "map"` a named catalog's nested form is read as its
+ * entries; its own `unused` belongs to that catalog alone and sets no twin.
  * Which form a value is, and which section options pnpm accepts, is the kit's
  * `PnpmPackageMap.readResult`; the twin table, the conflict checks, the fold and
  * the wrapper are this module's. Returns a new object; the input is untouched.
@@ -175,24 +179,30 @@ export function desugarSecondForms(
 		// A workspace file's bare `catalog:` parses to null: nothing declared.
 		const absent = raw === undefined || (raw === null && catalogShape === "map");
 		if (!absent) {
-			if (!isRecord(raw)) throw new Error(`${where}: catalog must be an object of package ranges.`);
+			if (!isMapping(raw)) throw new Error(`${where}: catalog must be an object of package ranges.`);
 			if (isWrappedField(raw)) {
 				throw new Error(
 					`${where}: catalog does not take value, enforcement or excludeByRepo; declare the entries under catalogs.default to use them.`,
 				);
 			}
 			const existing = out.catalogs;
-			if (isRecord(existing) && existing.default !== undefined) {
+			if (isMapping(existing) && existing.default !== undefined) {
 				throw new Error(`${where}: catalog and catalogs.default both declare the default catalog; keep one of them.`);
 			}
 			const read = readSection(where, "catalog", raw);
 			setTwins(twins, "catalog", read.options);
 			const entries = read.map;
-			if (isRecord(entries) && Object.keys(entries).length > 0) {
-				const base = isRecord(existing) ? existing : {};
+			if (isMapping(entries) && Object.keys(entries).length > 0) {
+				const base = isMapping(existing) ? existing : {};
 				out.catalogs = { ...base, default: catalogShape === "map" ? entries : { packages: entries } };
 			}
 		}
+	}
+
+	if (catalogShape === "map" && isMapping(out.catalogs)) {
+		out.catalogs = Object.fromEntries(
+			Object.entries(out.catalogs).map(([name, value]) => [name, PnpmPackageMap.read(value, "catalog").map]),
+		);
 	}
 
 	Object.assign(out, twins.out);

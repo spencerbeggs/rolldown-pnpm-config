@@ -19,6 +19,10 @@ plugin's config in place (`upgrade`, `sync`), writes the repository's own
 - The default catalog is `catalogs.default` or the nested/flat `catalog`
   setting, never both; `overrides` also has a nested `{ rules, unused }` form.
   See [references/options.md](references/options.md).
+- Write the settings pnpm 13 reads: `audit`, `update`, `sideEffectsCache`,
+  nested `overrides` and `catalog`. The deprecated spellings warn at build; see
+  "Deprecated settings and pnpm 13" in
+  [references/options.md](references/options.md).
 - Dependencies use `catalog:<name>`; peers use `catalog:<name>:peers`.
 - Never run `pnpm:up` or `pnpm:export` (or `upgrade` / `export` without
   `--dry-run`). They are the user's; tell the user which to run.

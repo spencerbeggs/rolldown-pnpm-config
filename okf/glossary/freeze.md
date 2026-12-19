@@ -5,13 +5,13 @@ description: The single build-time step where Effect runs, validating a plugin a
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-11-30T23:24:43Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: freeze-impl
     resource: ../../package/src/plugin/freeze.ts
 x-okfit-integrity:
   generated:
-    body: d9d6ccf5df5d9d8a
+    body: 62626e59d22b87cb
 ---
 
 # freeze
@@ -25,7 +25,9 @@ errors that would otherwise ship silently (removed entry keys,
 `overridesFromCatalogs`, a workspace entry no `sync` pair owns), and
 returns
 `{ base, manifest, name }` — the three values that cross into the bundled,
-zero-dependency runtime[^freeze-impl].
+zero-dependency runtime — plus `warnings`, the deprecated settings the build
+and `export` report[^freeze-impl]. A deprecated setting whose successor does the
+same thing is stored under that successor.
 
 Nothing to do with `Object.freeze` or JavaScript's object-freezing
 semantics — the name refers to fixing a config in place at build time so

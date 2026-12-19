@@ -11,6 +11,7 @@ import type { PluginConfig } from "../../define-plugin.js";
 import { discoverOwnedPatches, withResolvedBuildPatches } from "../../patches/build.js";
 import type { PatchReconcileReport } from "../../patches/reconcile.js";
 import { reconcilePatches } from "../../patches/reconcile.js";
+import { flattenPatches } from "../../patches/shape.js";
 import { freeze } from "../../plugin/freeze.js";
 import { WORKSPACE_FIELDS } from "../../registry.js";
 import { resolveRootName } from "../../runtime/ctx.js";
@@ -20,12 +21,12 @@ import { renderExportDiff } from "../diff/render.js";
 import type { DiffNode } from "../diff/types.js";
 import { effectiveManaged } from "../effective.js";
 import { loadConfigAndWorkspace } from "../load-config.js";
+import { composeFile, localDiffKeys, modernizeParsed, writtenKeys } from "../modernize-file.js";
+import { flattenFilePatches, foldFilePatches } from "../patch-view.js";
 import { legend } from "../render/legend.js";
 import { printView } from "../render/print.js";
 import { failureDoc } from "../render/report.js";
-import { respellForFile } from "../respell.js";
 import { findConfigFiles, pickConfigCandidate } from "../select-file.js";
-import { overlayWorkspace } from "../workspace-overlay.js";
 
 /**
  * Typed failure raised when the export run cannot complete.
@@ -42,7 +43,8 @@ export class ExportError extends Data.TaggedError("ExportError")<{ readonly mess
 /**
  * Export core: freeze the plugin config first, then apply excludeByRepo and
  * local directives via the effective pipeline, overlay onto the existing
- * pnpm-workspace.yaml (or create fresh), and write the result. In preview
+ * pnpm-workspace.yaml (or create fresh), and write the result in the spelling
+ * the repository's pinned pnpm reads. In preview
  * mode nothing is written.
  *
  * @internal
@@ -53,12 +55,19 @@ export function runExport(opts: {
 	preview: boolean;
 	full?: boolean;
 }): Effect.Effect<
-	{ path: string; rendered: string; written: boolean; diff: BlockOf<"Lines">; report: PatchReconcileReport },
+	{
+		path: string;
+		rendered: string;
+		written: boolean;
+		diff: BlockOf<"Lines">;
+		report: PatchReconcileReport;
+		warnings: readonly string[];
+	},
 	ExportError,
 	FileSystem.FileSystem | Path.Path
 > {
 	return Effect.gen(function* () {
-		const { config, localCfg, path, parsed, file } = yield* loadConfigAndWorkspace(
+		const { config, localCfg, path, parsed, file, target } = yield* loadConfigAndWorkspace(
 			opts,
 			(message) => new ExportError({ message }),
 		);
@@ -67,7 +76,7 @@ export function runExport(opts: {
 		// local-path merge below both read the same owned-patch list.
 		const owned = discoverOwnedPatches(pluginConfig, dirname(opts.configFile));
 		const resolvedConfig = withResolvedBuildPatches(pluginConfig, dirname(opts.configFile), owned);
-		const { base, manifest } = yield* freeze(resolvedConfig).pipe(
+		const { base, manifest, warnings } = yield* freeze(resolvedConfig).pipe(
 			Effect.mapError((e) => new ExportError({ message: e.message })),
 		);
 		const managed: Record<string, unknown> = {};
@@ -76,10 +85,21 @@ export function runExport(opts: {
 		}
 
 		const rootName = resolveRootName({ dir: dirname(path) });
+		const written = writtenKeys(managed, localCfg);
+		const fileView = modernizeParsed(parsed, written);
+		// The file's patches may be a pnpm 12 section or hold `{ path, ... }`
+		// objects, which the merge below does not read. It works on the path map
+		// they flatten to, and `foldFilePatches` writes the result back in the
+		// file's own form, so what the plugin does not manage stays as it is.
 		// The desugar of `local` and the file throws on a second-form conflict
-		// (e.g. `catalog` beside `catalogs.default`); report it, never a defect.
+		// (e.g. `catalog` beside `catalogs.default`), and the flatten on a mixed
+		// section; report it, never a defect.
+		const { view: mergeView, paths: filePaths } = yield* Effect.try({
+			try: () => flattenFilePatches(fileView),
+			catch: (e) => new ExportError({ message: Fmt.errorText(e) }),
+		});
 		const effective = yield* Effect.try({
-			try: () => effectiveManaged(managed, localCfg, parsed, manifest, rootName),
+			try: () => effectiveManaged(managed, localCfg, mergeView, manifest, rootName),
 			catch: (e) => new ExportError({ message: Fmt.errorText(e) }),
 		});
 		// patchedDependencies is special-cased on export. This plugin's patches —
@@ -102,35 +122,36 @@ export function runExport(opts: {
 			for (const p of owned) contributed[p.key] = relative(workspaceRoot, p.absPath).split(/[\\/]/).join("/");
 		}
 		if (Object.keys(contributed).length > 0) {
-			const existing = parsed.patchedDependencies as Record<string, string> | undefined;
-			effective.patchedDependencies = { ...(existing ?? {}), ...contributed };
+			effective.patchedDependencies = { ...(filePaths ?? {}), ...contributed };
 		}
+		foldFilePatches(effective, fileView);
 		const report: PatchReconcileReport = reconcilePatches({
-			parsedPatched: (effective.patchedDependencies as Record<string, string> | undefined) ?? {},
+			parsedPatched: Object.fromEntries(
+				Object.entries(flattenPatches(effective.patchedDependencies)).filter(
+					(entry): entry is [string, string] => typeof entry[1] === "string",
+				),
+			),
 			root: dirname(path),
 			exists: existsSync,
 		});
-		// The default catalog and the nested forms go back in the file's own spelling.
-		const { effective: spelled, parsed: fileBase } = respellForFile(effective, parsed);
-		const merged = overlayWorkspace(spelled, fileBase);
+		const merged = composeFile(effective, fileView, written, target);
 		// Edits over the existing source, not a re-render: unchanged lines keep
 		// their bytes and new ones take the file's own style (#280).
 		const rendered = yield* Effect.fromResult(file.writeResult(merged)).pipe(
 			Effect.mapError((e) => new ExportError({ message: e.message })),
 		);
-		const localKeys = new Set(Object.keys(localCfg ?? {}).filter((k) => WORKSPACE_FIELDS.has(k)));
 		const tree: DiffNode = buildDiff(
 			PnpmWorkspaceFile.canonicalize(parsed) as Record<string, unknown>,
 			PnpmWorkspaceFile.canonicalize(merged) as Record<string, unknown>,
-			{ localKeys, managedKeys: WORKSPACE_FIELDS },
+			{ localKeys: localDiffKeys(localCfg), managedKeys: WORKSPACE_FIELDS },
 		);
 		const diff = renderExportDiff(tree, { full: opts.full ?? false });
 
-		if (opts.preview) return { path, rendered, written: false, diff, report };
+		if (opts.preview) return { path, rendered, written: false, diff, report, warnings };
 		yield* AtomicFile.write(path, rendered).pipe(
 			Effect.mapError(() => new ExportError({ message: `Cannot write ${path}` })),
 		);
-		return { path, rendered, written: true, diff, report };
+		return { path, rendered, written: true, diff, report, warnings };
 	});
 }
 
@@ -172,6 +193,7 @@ export const exportCommand = Command.make(
 			if (dryRun)
 				yield* printView(result.diff, { legend: legend(), heading: `${result.path} (dry run — not written)` });
 			else yield* CliMessage.success(`Exported to ${result.path}`);
+			for (const warning of result.warnings) yield* CliMessage.warning(warning);
 			for (const k of result.report.staleEntries) yield* CliMessage.warning(`patch entry "${k}" has no file on disk`);
 			for (const k of result.report.keyMismatches) {
 				yield* CliMessage.warning(`patch entry "${k}" does not match its filename`);

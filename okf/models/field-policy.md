@@ -5,8 +5,8 @@ description: The maintainer-side shape of one FIELD_REGISTRY entry (strategy and
 resource: ../../package/src/registry.ts
 status: stable
 generated:
-  by: claude-code/opus
-  at: 2026-11-13T04:57:23Z
+  by: okfit/claude-code
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: registry-ts
     resource: ../../package/src/registry.ts
@@ -18,7 +18,7 @@ sources:
     resource: ../../package/__test__/plugin/registry.test.ts
 x-okfit-integrity:
   generated:
-    body: 373224a6b7322212
+    body: 16edf9ac5230a0dc
 ---
 
 # Field policy entry
@@ -45,6 +45,10 @@ catalog entry and never restated here.
   records `{ strategy, enforcement, options? }` in the manifest.[^freeze-ts]
 - `WORKSPACE_FIELDS` is the entries whose catalog `locations` include
   `workspace`.[^registry-ts]
+- `prefilledOf`, `derivedPathsOf` and `declaredSourcesOf` read the catalog's
+  hook defaults and locations on pnpm 12 and 13. `freeze` writes them as the
+  manifest options `prefilled`, `declaredAs` and `declaredSources`, which let
+  the runtime tell pnpm's own default from a consumer's value.[^registry-ts]
 
 ## What keeps it honest
 

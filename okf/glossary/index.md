@@ -8,5 +8,5 @@
 * [interop group](interop-group.md) - The set of interop-marked packages within one catalog, reconciled against each other's peerDependencies — with the ceiling/floor vocabulary that describes the reconciliation.
 * [manifest](manifest.md) - The field→{ strategy, enforcement, options? } map freeze produces — not a package manifest or package.json.
 * [materialize](materialize.md) - normalizeCatalogs materializing a \`\<name>:peers\` (or \`\<name>:exact\`) catalog from the values a catalog declaration carries.
-* [owner](owner.md) - A package-name glob on a family whose regular dependency edges into the family's members are pinned by a generated \`\<owner>>\<member>\` override; it never pins a peer edge.
+* [owner](owner.md) - A package-name glob on a family whose regular dependency edges into the family's members are pinned by a generated \`\<owner>>\<member>:prod\` override; it leaves the owner's peer ranges alone.
 * [strategy](strategy.md) - A pure (base, local, ctx) => { merged, divergences } function that only detects divergence — and the unrelated PeerStrategy CLI concept that shares the word.

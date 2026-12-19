@@ -4,6 +4,7 @@ import { Range, SemVer, VersionSpecifier } from "@effected/semver";
 import { Option, Result } from "effect";
 import type { CatalogDeclaration, CatalogFamily } from "../catalogs.js";
 import { dependencyOf, sourceOf } from "../catalogs.js";
+import { yieldGenerated } from "../runtime/override-keys.js";
 
 /**
  * Every family in a config, resolved: each member package with the catalog
@@ -18,7 +19,7 @@ export interface FamilyResolution {
 		string,
 		{ readonly catalog: string; readonly family: string; readonly version: string }
 	>;
-	/** `"<owner>><member>": "<version>"` for every owner glob and member, before authored overrides merge in. */
+	/** `"<owner>><member>:prod": "<version>"` for every owner glob and member, before authored overrides merge in. */
 	readonly overrides: Readonly<Record<string, string>>;
 }
 
@@ -96,8 +97,13 @@ function exactVersionOf(dependency: string): string | null {
  * @remarks
  * Owners are emitted as pnpm parent selectors written as authored, globs
  * included: pnpm 12.24 matches `own-*>is-number` against a parent named
- * `own-a` (measured), so no expansion is needed. The override pins regular
- * dependency edges only; pnpm never applies one to a peer edge.
+ * `own-a` (measured), so no expansion is needed. Each key carries the `:prod`
+ * suffix: an untyped `own>effect` also rewrites the owner's declared peer
+ * range (measured on pnpm 12.30.1), while `own>effect:prod` pins regular
+ * dependency edges and leaves the peer range alone. The consumer's own copy
+ * of the member still resolves for the peer. A member the owner lists under
+ * `optionalDependencies` or `devDependencies` is therefore no longer pinned:
+ * the owner accepted that trade for untouched peer ranges.
  *
  * @internal
  */
@@ -167,7 +173,7 @@ export function resolveFamilies(catalogs: Readonly<Record<string, CatalogDeclara
 				locked.push([name, version]);
 			}
 			for (const owner of family.owners ?? []) {
-				for (const [name, version] of locked) overrides[`${owner}>${name}`] = version;
+				for (const [name, version] of locked) overrides[`${owner}>${name}:prod`] = version;
 			}
 		}
 	}
@@ -175,19 +181,12 @@ export function resolveFamilies(catalogs: Readonly<Record<string, CatalogDeclara
 }
 
 /**
- * The canonical spelling of an `overrides` key, so `" own>effect"` and
- * `"own>effect"` are recognised as one selector; a key pnpm cannot parse is
- * kept as written (the settings schema refuses it later).
- */
-function canonicalSelector(key: string): string {
-	const parsed = OverrideKey.parseResult(key);
-	return Result.isSuccess(parsed) ? parsed.success.format() : key;
-}
-
-/**
- * Merge the family-generated overrides under the authored ones. An authored
- * selector wins even when it spells a generated one differently: the
- * generated entry is dropped, so pnpm never sees one selector twice.
+ * Merge the family-generated overrides under the authored ones. The rule is
+ * the one a consumer's overrides get at install, {@link yieldGenerated}: an
+ * authored selector wins even when it spells a generated one differently, so
+ * pnpm never sees one selector twice. Beside an authored untyped key that
+ * covers only a range, the generated key becomes untyped, and outside that
+ * range it can then rewrite the owner's declared peer range.
  *
  * @internal
  */
@@ -195,9 +194,7 @@ export function mergeOverrides(
 	authored: Readonly<Record<string, string>>,
 	generated: Readonly<Record<string, string>>,
 ): Record<string, string> {
-	const authoredSelectors = new Set(Object.keys(authored).map(canonicalSelector));
-	const kept = Object.entries(generated).filter(([key]) => !authoredSelectors.has(canonicalSelector(key)));
-	return { ...Object.fromEntries(kept), ...authored };
+	return { ...yieldGenerated(generated, authored, Object.keys(generated)).managed, ...authored };
 }
 
 /** Whether a selector's range admits the version; a range or version that does not parse is assumed to. */

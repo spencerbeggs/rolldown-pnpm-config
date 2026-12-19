@@ -7,7 +7,7 @@ x-okfit-kind: package
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-11-13T04:57:23Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: discover
     resource: ../../package/src/patches/discover.ts
@@ -17,9 +17,11 @@ sources:
     resource: ../../package/src/patches/paths.ts
   - id: reconcile
     resource: ../../package/src/patches/reconcile.ts
+  - id: shape
+    resource: ../../package/src/patches/shape.ts
 x-okfit-integrity:
   generated:
-    body: 2c808ce048c17be9
+    body: 73e51fa10fe41b12
 ---
 
 # Patches
@@ -27,7 +29,7 @@ x-okfit-integrity:
 ## Boundary
 
 `package/src/patches/` (`keys.ts`, `paths.ts`, `discover.ts`, `build.ts`,
-`reconcile.ts`) discovers `.patch` files in two convention folders adjacent
+`reconcile.ts`, `shape.ts`) discovers `.patch` files in two convention folders adjacent
 to a plugin author's build file — `public/patches/` (distributed) and
 `patches/` (local-only) — via `discoverPatches`
 (`package/src/patches/discover.ts`),[^discover] which lists each folder's
@@ -54,6 +56,11 @@ never leaks into the local file. `export` also prints a reconcile report
 (`reconcilePatches`, `PatchReconcileReport`, `package/src/patches/reconcile.ts:5,17`)[^reconcile]
 as stale-entry and key-mismatch warnings.
 
+`shape.ts` knows the forms pnpm gives `patchedDependencies`. It refuses a
+`{ rules, unused }` section or a per-patch object in the plugin config and in
+`local`, and lets `export` and `preview` read either from the file as a plain
+path map and write the result back in the file's form.[^shape]
+
 ## What lives inside
 
 The policy table is unchanged by this module: `patchedDependencies`,
@@ -68,3 +75,4 @@ inspect via `preview`.
 [^build]: build
 [^paths]: paths
 [^reconcile]: reconcile
+[^shape]: shape

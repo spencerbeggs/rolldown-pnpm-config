@@ -46,7 +46,7 @@ pnpm pnpm:up:effected
 ## Requirements
 
 - Node.js >=24.11.0
-- pnpm 11
+- pnpm 12
 
 ## License
 

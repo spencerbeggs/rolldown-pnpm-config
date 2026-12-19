@@ -7,7 +7,7 @@ x-okfit-kind: api
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-01T01:54:03Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: define-plugin
     resource: ../../package/src/define-plugin.ts
@@ -21,11 +21,15 @@ sources:
     resource: ../../package/src/plugin/families.ts
   - id: sync-config-ts
     resource: ../../package/src/cli/sync/config.ts
+  - id: deprecations-ts
+    resource: ../../package/src/plugin/deprecations.ts
+  - id: patch-shape-ts
+    resource: ../../package/src/patches/shape.ts
 tags:
   - architecture
 x-okfit-integrity:
   generated:
-    body: cd475b5122f2de43
+    body: 98891cd4124e15ad
 ---
 
 # PnpmConfigPlugin authoring surface
@@ -93,9 +97,11 @@ the default enforcement per field.[^define-plugin]
   to at most one family. Family names are unique across the whole config,
   not per catalog. Every member must be an exact-version npm entry, never
   `source: "workspace"`. Each owner glob adds
-  `"<owner>><member>": "<version>"` to `overrides`, which pins the owner's
-  regular dependency edges only (pnpm never overrides a peer edge); an
-  authored selector wins over a generated one. `upgrade` moves members only
+  `"<owner>><member>:prod": "<version>"` to `overrides`, which pins the
+  owner's regular dependencies only and leaves its declared peer range alone.
+  An authored untyped or `:prod` key with the same parent and target replaces
+  the generated one; an authored untyped key with a different range on either
+  side makes the generated key untyped. `upgrade` moves members only
   under `--family <name>`. See
   [catalog families](../decisions/catalog-families.md).[^families-ts]
 - `overridesFromCatalogs` is removed: a config that sets it fails the build,
@@ -136,6 +142,16 @@ the default enforcement per field.[^define-plugin]
   build; a parent-scoped selector, such as
   `@effect/platform-node@4.0.0-rc.118>@effect/platform-node-shared`, always
   builds.
+- A deprecated setting keeps working and warns. The build stores `auditLevel`,
+  `auditConfig`, `updateConfig` and `sideEffectsCacheReadonly` under their
+  successors and keeps the others as authored; every deprecated field carries
+  `@deprecated` in its TSDoc.[^deprecations-ts] The plugin reports the warnings
+  once per build through the bundler's own warning channel, so a bundler's
+  `failOnWarn` makes them fatal.[^plugin-index] The list is in
+  [managed fields](managed-pnpm-fields.md#deprecated-fields).
+- `patchedDependencies`, and `local.patchedDependencies`, map a package to a
+  patch path. pnpm's `{ rules, unused }` section and per-patch objects fail the
+  build.[^patch-shape-ts]
 - `name: string` (`package/src/define-plugin.ts`) is a required
   top-level field — plugin metadata, never written to
   `pnpm-workspace.yaml` and not a descriptor field; see
@@ -232,3 +248,5 @@ usage error.
 [^drift-guard-test]: drift-guard-test
 [^families-ts]: families-ts
 [^sync-config-ts]: sync-config-ts
+[^deprecations-ts]: deprecations-ts
+[^patch-shape-ts]: patch-shape-ts

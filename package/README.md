@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-4caf50.svg)](https://opensource.org/licenses/MIT)
 [![Node.js %3E%3D24.11.0](https://img.shields.io/badge/Node.js-%3E%3D24.11.0-5fa04e.svg)](https://nodejs.org/)
 
-A rolldown plugin whose output is a pnpm config-dependency `pnpmfile`. You author your catalogs and pnpm settings as one declarative config. Run a build and you get a self-contained `pnpmfile.mjs`. pnpm 11 loads it and calls its `updateConfig` hook to merge your settings into a consuming repo.
+A rolldown plugin whose output is a pnpm config-dependency `pnpmfile`. You author your catalogs and pnpm settings as one declarative config. Run a build and you get a self-contained `pnpmfile.mjs`. pnpm 12 loads it and calls its `updateConfig` hook to merge your settings into a consuming repo.
 
 ## Install
 
@@ -14,7 +14,7 @@ npm install -D rolldown-pnpm-config rolldown
 pnpm add -D rolldown-pnpm-config rolldown
 ```
 
-The build runs on Node.js. The emitted `pnpmfile.mjs` targets pnpm 11 in the consuming repo — the pnpm version that loads `.mjs` pnpmfiles.
+The build runs on Node.js. The emitted `pnpmfile.mjs` needs pnpm 12 in the consuming repo. See [pnpm settings coverage](https://github.com/spencerbeggs/rolldown-pnpm-config/blob/main/docs/04-pnpm-settings-coverage.md#pnpm-13) for what changes on pnpm 13.
 
 ## Quick start
 
@@ -68,7 +68,7 @@ npx rolldown -c
 # writes a self-contained pnpmfile.mjs to the project root
 ```
 
-The output pulls in only Node's own builtins, so pnpm can load it without any `node_modules` present. Ship it as a pnpm config dependency and pnpm 11 calls its `updateConfig` hook to merge your settings into the consuming repo.
+The output pulls in only Node's own builtins, so pnpm can load it without any `node_modules` present. Ship it as a pnpm config dependency and pnpm 12 calls its `updateConfig` hook to merge your settings into the consuming repo.
 
 ## Keeping catalogs current
 

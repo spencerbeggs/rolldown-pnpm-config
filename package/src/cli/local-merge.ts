@@ -1,8 +1,13 @@
 import { Array as Arr, Predicate } from "effect";
+import { isMapping } from "../is-mapping.js";
+import { isLocalDirective } from "../local-directive.js";
 import { FIELD_REGISTRY } from "../registry.js";
+import { yieldGenerated } from "../runtime/override-keys.js";
 import { sectionMerge, unionRecord } from "../runtime/strategies/arrays.js";
 import { mapChildWins } from "../runtime/strategies/maps.js";
 import type { Strategy } from "../runtime/types.js";
+
+export { isLocalDirective };
 
 /** Default protocols whose existing-file override entries are preserved. @internal */
 export const DEFAULT_PRESERVE: readonly string[] = ["file", "link", "workspace", "portal"];
@@ -51,34 +56,17 @@ const MAP_EXPORT_STRATEGIES: ReadonlyMap<string, Strategy> = new Map(
  */
 export const MAP_EXPORT_FIELDS: ReadonlySet<string> = new Set(MAP_EXPORT_STRATEGIES.keys());
 
-const isMap = (v: unknown): v is Record<string, unknown> => Predicate.isObject(v) && !Array.isArray(v);
-
 /**
  * `map` without the keys `names` lists: an array of key names, or a map whose
  * keys are removed. A non-map input (nothing managed, nothing in the file)
  * stays absent rather than becoming an empty map.
  */
 function withoutKeys(map: unknown, names: unknown): Record<string, unknown> | undefined {
-	if (!isMap(map)) return undefined;
+	if (!isMapping(map)) return undefined;
 	const out: Record<string, unknown> = { ...map };
-	const keys = Array.isArray(names) ? names.map(String) : isMap(names) ? Object.keys(names) : [];
+	const keys = Array.isArray(names) ? names.map(String) : isMapping(names) ? Object.keys(names) : [];
 	for (const k of keys) delete out[k];
 	return out;
-}
-
-const DIRECTIVE_KEYS = new Set(["preserve", "value", "strategy"]);
-
-/**
- * True when `v` is the `{ preserve?, value?, strategy? }` directive form: a
- * non-array object whose keys are a non-empty subset of the directive keys.
- * A record with any foreign key (e.g. a real override entry) is a bare value.
- *
- * @internal
- */
-export function isLocalDirective(v: unknown): boolean {
-	if (!Predicate.isObject(v)) return false;
-	const keys = Object.keys(v);
-	return keys.length > 0 && keys.every((k) => DIRECTIVE_KEYS.has(k));
 }
 
 /** Union/difference two records or two arrays; managed is the left operand. */
@@ -99,21 +87,60 @@ function combine(managed: unknown, value: unknown, strategy: "union" | "differen
 
 /** Union the file's value into `value`; records of string arrays union per key, as the runtime does. */
 function unionFile(value: unknown, parsed: unknown): unknown {
-	if (isMap(parsed) && (value === undefined || isMap(value))) {
+	if (isMapping(parsed) && (value === undefined || isMapping(value))) {
 		return unionRecord((value ?? {}) as Record<string, readonly string[]>, parsed as Record<string, readonly string[]>);
 	}
 	return combine(value, parsed, "union");
+}
+
+/** The entries of the file's `overrides` whose value uses one of `protocols`. */
+function preservedOverrides(parsed: unknown, protocols: readonly string[]): Record<string, unknown> {
+	if (!isMapping(parsed)) return {};
+	return Object.fromEntries(
+		Object.entries(parsed).filter(([, v]) => typeof v === "string" && protocols.some((p) => v.startsWith(`${p}:`))),
+	);
+}
+
+/**
+ * The managed `overrides` with the family-generated keys giving way, as they do
+ * at install, to what `local` adds and what is kept from the file. A key a
+ * `difference` names removes the generated key for its edge, however spelled.
+ */
+function yieldOverrides(
+	managed: unknown,
+	value: unknown,
+	strategy: "union" | "difference" | undefined,
+	preserved: Record<string, unknown>,
+	generated: readonly string[],
+): unknown {
+	if (!isMapping(managed)) return managed;
+	let out = managed;
+	if (strategy === "difference" && isMapping(value)) {
+		for (const key of Object.keys(value)) {
+			const yielded = yieldGenerated(out, { [key]: "" }, generated);
+			if (yielded.replaced.length > 0) out = yielded.managed;
+		}
+	}
+	const added = strategy === "union" && isMapping(value) ? value : {};
+	return yieldGenerated(out, { ...added, ...preserved }, generated).managed;
 }
 
 /**
  * Compute the effective value of one field from the managed value, the
  * `config.local[field]` directive (or bare value / undefined), and the parsed
  * existing-file value. For `overrides`, file-protocol entries are preserved
- * from `parsed` (default list unless the directive sets `preserve`).
+ * from `parsed` (default list unless the directive sets `preserve`), and the
+ * `generated` keys give way to a `local` or preserved key for the same edge.
  *
  * @internal
  */
-export function applyLocalDirective(managed: unknown, raw: unknown, parsed: unknown, field: string): unknown {
+export function applyLocalDirective(
+	managedInput: unknown,
+	raw: unknown,
+	parsed: unknown,
+	field: string,
+	generated: readonly string[] = [],
+): unknown {
 	const directive = isLocalDirective(raw)
 		? (raw as {
 				preserve?: readonly string[];
@@ -122,9 +149,16 @@ export function applyLocalDirective(managed: unknown, raw: unknown, parsed: unkn
 			})
 		: { value: raw };
 
+	const strat = directive.strategy === "merge" ? "union" : directive.strategy;
+	const preserved =
+		field === "overrides" ? preservedOverrides(parsed, directive.preserve ?? DEFAULT_PRESERVE) : undefined;
+	const managed =
+		preserved === undefined
+			? managedInput
+			: yieldOverrides(managedInput, directive.value, strat === "rewrite" ? undefined : strat, preserved, generated);
+
 	// 1. base value: overwrite / union / difference / merge / rewrite-passthrough
 	let result: unknown;
-	const strat = directive.strategy === "merge" ? "union" : directive.strategy;
 	if (strat && strat !== "rewrite" && directive.value !== undefined) {
 		result = combine(managed, directive.value, strat);
 	} else if (directive.value !== undefined && directive.strategy !== "rewrite") {
@@ -150,7 +184,7 @@ export function applyLocalDirective(managed: unknown, raw: unknown, parsed: unkn
 	const mapStrategy = MAP_EXPORT_STRATEGIES.get(field);
 	if (mapStrategy !== undefined && directive.strategy !== "rewrite") {
 		const mergeFile = (value: unknown): unknown =>
-			isMap(parsed) && (value === undefined || isMap(value))
+			isMapping(parsed) && (value === undefined || isMapping(value))
 				? mapStrategy(parsed, value, { rootName: undefined }).merged
 				: value;
 		if (directive.strategy === "difference" && directive.value !== undefined) {
@@ -161,14 +195,10 @@ export function applyLocalDirective(managed: unknown, raw: unknown, parsed: unkn
 	}
 
 	// 2. preserve (overrides only)
-	if (field === "overrides") {
-		const protocols = directive.preserve ?? DEFAULT_PRESERVE;
-		const base: Record<string, unknown> = Predicate.isObject(result) ? { ...result } : {};
-		if (Predicate.isObject(parsed)) {
-			for (const [k, val] of Object.entries(parsed)) {
-				if (typeof val === "string" && protocols.some((p) => val.startsWith(`${p}:`))) base[k] = val;
-			}
-		}
+	if (preserved !== undefined) {
+		// Neither side gives a value, so the file's own map stays whole.
+		if (result === undefined) return undefined;
+		const base: Record<string, unknown> = { ...(Predicate.isObject(result) ? result : {}), ...preserved };
 		if (Object.keys(base).length === 0 && managed === undefined) return undefined;
 		return base;
 	}

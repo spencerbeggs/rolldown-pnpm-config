@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { runExport } from "../../src/cli/commands/export.js";
 import { runPreviewViews } from "../../src/cli/commands/preview.js";
 import { plainText } from "./utils/doc.js";
+import { exportFixture } from "./utils/export-fixture.js";
 import { provideNodeFs } from "./utils/fs.js";
 
 const CONFIG = `import { PnpmConfigPlugin } from "rolldown-pnpm-config";
@@ -55,6 +57,21 @@ describe("runPreviewViews", () => {
 			const error = yield* Effect.flip(runPreviewViews({ configFile, workspacePath }));
 			expect(error._tag).toBe("PreviewError");
 			expect(error.message).toContain("catalog and catalogs.default");
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("shows the result export writes, in the spelling the pinned pnpm reads", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				`catalogs: { x: { packages: { c: "1" } } }, catalogPrune: true, audit: { level: "high" }, local: { auditLevel: "low" }`,
+				'auditLevel: moderate\ncatalogs:\n  x:\n    b: "1"\n',
+				"13.0.0",
+			);
+			const views = yield* runPreviewViews(t);
+			const dry = yield* runExport({ ...t, preview: true });
+			expect(plainText(views.changes)).toBe(plainText(dry.diff));
+			expect(plainText(views.changes)).toContain("unused: prune");
+			expect(plainText(views.changes)).toMatch(/^- auditLevel/m);
 		}).pipe(provideNodeFs),
 	);
 });

@@ -1,9 +1,10 @@
-import { Predicate } from "effect";
+import { isMapping } from "../is-mapping.js";
 import { desugarSecondForms } from "../plugin/second-forms.js";
 import { WORKSPACE_FIELDS } from "../registry.js";
 import { excludeByRepo } from "../runtime/ctx.js";
 import type { Manifest } from "../runtime/types.js";
 import { MAP_EXPORT_FIELDS, UNION_EXPORT_FIELDS, applyLocalDirective, isLocalDirective } from "./local-merge.js";
+import { modernizeLocal } from "./modernize-local.js";
 
 /** Apply the manifest's excludeByRepo refine to publicHoistPattern, if present. */
 function applyExcludeByRepo(out: Record<string, unknown>, manifest: Manifest, rootName: string | undefined): void {
@@ -19,9 +20,6 @@ type Directive = Record<string, unknown> & {
 	strategy?: "union" | "difference" | "merge" | "rewrite";
 };
 
-/** `Predicate.isObject` already refuses arrays; this only narrows to a string-keyed record. */
-const isMap = (v: unknown): v is Record<string, unknown> => Predicate.isObject(v);
-
 /** `local` with its second forms desugared, and its `catalog` held apart as a directive. */
 interface FlatLocal {
 	readonly fields: Record<string, unknown>;
@@ -31,7 +29,7 @@ interface FlatLocal {
 
 /** True when a `local.catalogs` value (a map of catalogs or an array of names) names `default`. */
 function namesDefault(value: unknown): boolean {
-	return Array.isArray(value) ? value.map(String).includes("default") : isMap(value) && value.default !== undefined;
+	return Array.isArray(value) ? value.map(String).includes("default") : isMapping(value) && value.default !== undefined;
 }
 
 /**
@@ -76,7 +74,7 @@ function desugarLocal(local: Record<string, unknown>): FlatLocal {
 	const fields = desugarSecondForms(unwrapped, "local", { catalogShape: "map" });
 	if (defaultCatalog !== undefined && "catalog" in unwrapped) {
 		// An empty catalog folds to nothing: it declares no packages.
-		defaultCatalog.value = isMap(fields.catalogs) ? fields.catalogs.default : {};
+		defaultCatalog.value = isMapping(fields.catalogs) ? fields.catalogs.default : {};
 	}
 	delete fields.catalogs;
 	if (catalogs !== undefined) fields.catalogs = catalogs;
@@ -100,17 +98,18 @@ function desugarLocal(local: Record<string, unknown>): FlatLocal {
  */
 function defaultCatalogOf(managed: unknown, directive: Directive | undefined, file: unknown): unknown {
 	const keepFile = (value: unknown): unknown =>
-		isMap(file) && (value === undefined || isMap(value)) ? { ...file, ...(value ?? {}) } : value;
+		isMapping(file) && (value === undefined || isMapping(value)) ? { ...file, ...(value ?? {}) } : value;
 	const strategy = directive?.strategy === "merge" ? "union" : directive?.strategy;
 	const value = directive?.value;
 	if (strategy === "rewrite") return managed;
 	if (value === undefined) return keepFile(managed);
-	if (strategy === "union") return keepFile({ ...(isMap(managed) ? managed : {}), ...(isMap(value) ? value : {}) });
+	if (strategy === "union")
+		return keepFile({ ...(isMapping(managed) ? managed : {}), ...(isMapping(value) ? value : {}) });
 	if (strategy === "difference") {
 		const base = keepFile(managed);
-		if (!isMap(base)) return undefined;
+		if (!isMapping(base)) return undefined;
 		const out: Record<string, unknown> = { ...base };
-		const names = Array.isArray(value) ? value.map(String) : isMap(value) ? Object.keys(value) : [];
+		const names = Array.isArray(value) ? value.map(String) : isMapping(value) ? Object.keys(value) : [];
 		for (const name of names) delete out[name];
 		return out;
 	}
@@ -120,7 +119,8 @@ function defaultCatalogOf(managed: unknown, directive: Directive | undefined, fi
 /**
  * Compute the effective workspace fields for THIS repo: managed base, then
  * excludeByRepo on publicHoistPattern, then per-field local directives.
- * `overrides` always runs (default file-protocol preserve), even with no local.
+ * `overrides` always runs (default file-protocol preserve), even with no local;
+ * with neither side giving it a value, the file's own is left alone.
  * Union- and map-strategy fields also keep the existing file's entries unless `rewrite`.
  * Only `local` keys that are managed workspace settings apply: a plugin-only
  * key (`localPatchesDir`) or any other non-setting never reaches the yaml.
@@ -132,21 +132,25 @@ function defaultCatalogOf(managed: unknown, directive: Directive | undefined, fi
  * default catalog after `local.catalog` acts on it, a named one after
  * `local.catalogs` does. `local.catalogs: { strategy: "rewrite" }` opts the
  * named catalogs back into replace-by-name.
+ * A deprecated key in `local` first acts on the successor the managed value is
+ * held under (see `modernizeLocal`); the file's own deprecated keys are already
+ * converted when it arrives (see `modernizeParsed`).
  *
  * @throws `Error` when `local` sets a nested sub-key beside its twin setting,
+ * when `local` sets a deprecated setting and its successor to the same key,
  * when `local` or the file sets `catalog` beside `catalogs.default`, or when
  * pnpm would refuse a section option.
  *
  * @internal
  */
 export function effectiveManaged(
-	managed: Record<string, unknown>,
-	local: Record<string, unknown> | undefined,
-	parsed: Record<string, unknown>,
+	managedInput: Record<string, unknown>,
+	localInput: Record<string, unknown> | undefined,
+	parsedInput: Record<string, unknown>,
 	manifest: Manifest,
 	rootName: string | undefined,
 ): Record<string, unknown> {
-	const out: Record<string, unknown> = { ...managed };
+	const { managed: out, local, file: parsed } = modernizeLocal(managedInput, localInput, parsedInput);
 	applyExcludeByRepo(out, manifest, rootName);
 	const { fields: flatLocal, defaultCatalog } =
 		local === undefined ? { fields: undefined, defaultCatalog: undefined } : desugarLocal(local);
@@ -158,15 +162,16 @@ export function effectiveManaged(
 	const keepFileFields = [...UNION_EXPORT_FIELDS, ...MAP_EXPORT_FIELDS].filter((f) => f in out || f in flatParsed);
 	const localFields = Object.keys(flatLocal ?? {}).filter((f) => WORKSPACE_FIELDS.has(f));
 	const fields = new Set<string>(["overrides", ...keepFileFields, ...localFields]);
+	const generated = manifest.overrides?.options?.generated;
 	for (const field of fields) {
-		const next = applyLocalDirective(out[field], flatLocal?.[field], flatParsed[field], field);
+		const next = applyLocalDirective(out[field], flatLocal?.[field], flatParsed[field], field, generated);
 		if (next === undefined) delete out[field];
 		else out[field] = next;
 	}
 
 	// The default catalog: `local.catalog`, then the file's own entries kept under it.
-	const catalogs = isMap(out.catalogs) ? out.catalogs : {};
-	const fileCatalogs = isMap(flatParsed.catalogs) ? flatParsed.catalogs : {};
+	const catalogs = isMapping(out.catalogs) ? out.catalogs : {};
+	const fileCatalogs = isMapping(flatParsed.catalogs) ? flatParsed.catalogs : {};
 	if (catalogs.default !== undefined || defaultCatalog !== undefined) {
 		const next = defaultCatalogOf(catalogs.default, defaultCatalog, fileCatalogs.default);
 		if (next !== undefined) {
@@ -181,12 +186,12 @@ export function effectiveManaged(
 	// Named catalogs: the file's own packages kept under each managed catalog.
 	const rewriteNamed =
 		isLocalDirective(flatLocal?.catalogs) && (flatLocal?.catalogs as Directive | undefined)?.strategy === "rewrite";
-	if (!rewriteNamed && isMap(out.catalogs)) {
+	if (!rewriteNamed && isMapping(out.catalogs)) {
 		const next: Record<string, unknown> = {};
 		for (const [name, catalog] of Object.entries(out.catalogs)) {
 			const fileCatalog = fileCatalogs[name];
 			next[name] =
-				name !== "default" && isMap(catalog) && isMap(fileCatalog) ? { ...fileCatalog, ...catalog } : catalog;
+				name !== "default" && isMapping(catalog) && isMapping(fileCatalog) ? { ...fileCatalog, ...catalog } : catalog;
 		}
 		out.catalogs = next;
 	}

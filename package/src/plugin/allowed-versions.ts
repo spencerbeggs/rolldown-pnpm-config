@@ -14,6 +14,9 @@ import { bareVersion } from "../semver-util.js";
  * instance's version satisfies the exact qualifier, so a same-named satellite on
  * a different version line keeps its real complaint.
  *
+ * @deprecated It lives inside `peerDependencyRules`, which pnpm 12 deprecates;
+ * the build warns, and the entries it derives behave differently as `overrides`.
+ *
  * @public
  */
 export interface AllowedVersionsFromCatalogs {

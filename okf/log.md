@@ -1,5 +1,29 @@
 # Log
 
+## 2026-12-19
+
+* Updated A catalog declares locked families whose overrides are scoped to their owners
+* Added A managed value beats a default pnpm filled in
+* Updated CLI
+* Updated CLI output, audience and exit codes
+* Updated Default override preservation
+* Updated Field policy entry
+* Updated LocalDirective
+* Updated Managed pnpm fields
+* Updated Patches
+* Updated Plugin engine
+* Updated PnpmConfigPlugin authoring surface
+* Updated Runtime
+* Updated Settings policy table
+* Added Some managed settings have no effect from a hook on pnpm 13
+* Updated The kit's settings catalog decides what the plugin supports
+* Updated export and preview commands
+* Updated freeze
+* Updated owner
+* Updated patch distribution
+* Updated pnpm settings
+* Updated { base, manifest, name } contract
+
 ## 2026-12-04
 
 * Updated Test file layout

@@ -72,6 +72,10 @@ describe("exportDrift", () => {
 			[],
 		);
 	});
+	it("reads a named catalog in pnpm 13's nested form", () => {
+		const workspace = { catalogs: { x: { entries: { a: "1" }, unused: "prune" } } };
+		assert.deepStrictEqual(exportDrift({ x: { a: "1" } }, ["x"], workspace), []);
+	});
 	it("finds the default catalog under catalog", () => {
 		assert.deepStrictEqual(exportDrift({ default: { a: "1" } }, ["default"], { catalog: { a: "1" } }), []);
 		assert.deepStrictEqual(exportDrift({ default: { a: "1" } }, ["default"], { catalog: { entries: { a: "2" } } }), [

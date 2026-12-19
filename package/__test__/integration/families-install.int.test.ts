@@ -33,9 +33,10 @@ function snapshotOf(lock: string, name: string): string {
 	return match[1] ?? "";
 }
 
-function config(owners: string[]): PluginConfig {
+function config(owners: string[], overrides?: Record<string, string>): PluginConfig {
 	return {
 		name: "probe",
+		...(overrides === undefined ? {} : { overrides }),
 		catalogs: {
 			fam: {
 				packages: { "is-number": "6.0.0" },
@@ -45,9 +46,14 @@ function config(owners: string[]): PluginConfig {
 	} as unknown as PluginConfig;
 }
 
-async function install(owners: string[], direct: string) {
+async function install(
+	owners: string[],
+	direct: string,
+	overrides?: Record<string, string>,
+	consumerOverrides?: Record<string, string>,
+) {
 	const ws = await createHookWorkspace(
-		config(owners),
+		config(owners, overrides),
 		{
 			dependencies: {
 				own: "file:./vendor/own",
@@ -62,6 +68,12 @@ async function install(owners: string[], direct: string) {
 	writePackage(ws.root, "own", "dependencies");
 	writePackage(ws.root, "other", "dependencies");
 	writePackage(ws.root, "peerer", "peerDependencies");
+	if (consumerOverrides !== undefined) {
+		writeFileSync(
+			join(ws.root, "pnpm-workspace.yaml"),
+			`packages: []\noverrides: ${JSON.stringify(consumerOverrides)}\n`,
+		);
+	}
 	const result = ws.install();
 	return { ...result, lock: ws.lockfile() };
 }
@@ -79,14 +91,17 @@ describe("family overrides under a real install", () => {
 		// case, with a direct 7.0.0, is the one that does.
 	}, 180_000);
 
-	it("pins only the owner's dependency edge, not a non-owner or a peer edge", async () => {
+	it("pins only the owner's dependency edge, not a non-owner or a peer range", async () => {
 		const { status, output, lock } = await install(["own", "peerer"], "7.0.0");
 		expect(status, output).toBe(0);
 		// The owner is pinned to 6.0.0 although 7.0.0 is already in the graph...
 		expect(snapshotOf(lock, "own")).toMatch(/is-number: 6\.0\.0/);
 		// ...a non-owner is not pinned: it takes 7.0.0, not the pin...
 		expect(snapshotOf(lock, "other")).toMatch(/is-number: 7\.0\.0/);
-		// The override would say 6.0.0; the peer takes the consumer's 7.0.0 instead.
+		// The peer owner is an owner too, yet the generated `:prod` selector leaves its
+		// declared range alone (an untyped one would rewrite it to the pin)...
+		expect(lock).toMatch(/peerDependencies:\s+is-number: '>=6\.0\.0'/);
+		// ...and the peer resolves to the consumer's 7.0.0, not the pin.
 		expect(snapshotOf(lock, "peerer")).toMatch(/is-number: 7\.0\.0/);
 	}, 180_000);
 
@@ -98,4 +113,29 @@ describe("family overrides under a real install", () => {
 		expect(snapshotOf(lock, "own")).toMatch(/is-number: 6\.0\.0/);
 		expect(snapshotOf(lock, "other")).toMatch(/is-number: 7\.0\.0/);
 	}, 180_000);
+
+	// The generated key is untyped here: a `:prod` one would outrank the authored
+	// ranged key for this edge and pin 6.0.0, leaving the authored key matching nothing.
+	it("lets an authored ranged selector win over the family pin on its edge", async () => {
+		const { status, output, lock } = await install(["own"], "catalog:fam", { "own>is-number@>=6.0.0": "7.0.0" });
+		expect(status, output).toBe(0);
+		expect(snapshotOf(lock, "own")).toMatch(/is-number: 7\.0\.0/);
+		// The consumer's own catalog edge is not the authored selector's parent.
+		expect(lock).toMatch(/is-number:\s+specifier: catalog:fam\s+version: 6\.0\.0/);
+	}, 180_000);
+
+	it.each([
+		["an untyped", "own>is-number", true],
+		["a ranged", "own>is-number@>=6.0.0", false],
+	])(
+		"lets %s override in the consumer's own file win over the family pin",
+		async (_, key, diverges) => {
+			const { status, output, lock } = await install(["own"], "catalog:fam", undefined, { [key]: "7.0.0" });
+			expect(status, output).toBe(0);
+			expect(snapshotOf(lock, "own")).toMatch(/is-number: 7\.0\.0/);
+			expect(lock).toMatch(/is-number:\s+specifier: catalog:fam\s+version: 6\.0\.0/);
+			expect(output.includes(`overrides.${key}`), output).toBe(diverges);
+		},
+		180_000,
+	);
 });

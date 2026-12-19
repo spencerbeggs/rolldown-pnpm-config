@@ -7,15 +7,17 @@ resource: ../../package/src/define-plugin.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-01T01:54:03Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: define-plugin-ts
     resource: ../../package/src/define-plugin.ts
   - id: local-merge-ts
     resource: ../../package/src/cli/local-merge.ts
+  - id: modernize-local-ts
+    resource: ../../package/src/cli/modernize-local.ts
 x-okfit-integrity:
   generated:
-    body: 4d5153c600d81ac0
+    body: 5919d669cc0f4df9
 ---
 
 # LocalDirective
@@ -98,7 +100,22 @@ Further steps follow:
   entry from the existing file's `overrides` whose value string starts with
   `<proto>:` for a proto in the preserve list. It defaults to
   `DEFAULT_PRESERVE = ["file", "link", "workspace", "portal"]` when
-  absent.[^local-merge-ts]
+  absent. When neither the plugin nor the directive gives `overrides` a value,
+  the file's own map is left whole.[^local-merge-ts]
+- **Generated family overrides give way.** A `union` value and a preserved
+  entry replace a family's generated key for the same edge, whether or not they
+  carry `:prod`; a `difference` that names the edge removes it.[^local-merge-ts]
+
+## Deprecated keys
+
+A deprecated key in `local` acts on the successor the managed value is held
+under (`modernizeLocal`): `local.auditLevel` replaces `audit.level` and leaves
+the rest of `audit`. `union` lays its keys over the section, `difference`
+removes them from the managed and file values, and `rewrite` drops the file's
+own. `null` counts as unset. Two plain values that set different keys of one
+section fold together, so `local.auditLevel` beside `local.audit.ignore` is
+fine. The same key in both spellings, or a directive on either one, fails
+naming both.[^modernize-local-ts]
 
 ## `isLocalDirective` detection rule
 
@@ -113,3 +130,4 @@ that set; it is instead treated as a bare value.[^local-merge-ts]
 
 [^define-plugin-ts]: define-plugin-ts
 [^local-merge-ts]: local-merge-ts
+[^modernize-local-ts]: modernize-local-ts

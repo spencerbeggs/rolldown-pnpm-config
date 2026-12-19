@@ -7,17 +7,19 @@ x-okfit-kind: config
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-11-30T23:24:43Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: descriptors
     resource: ../../package/src/registry.ts
   - id: settings-catalog
     resource: "npm:@effected/pnpm/settings"
+  - id: deprecations
+    resource: ../../package/src/plugin/deprecations.ts
 tags:
   - architecture
 x-okfit-integrity:
   generated:
-    body: 77aa2da76a7dfd29
+    body: ec521e6fd89a1095
 ---
 
 # Managed pnpm fields
@@ -32,6 +34,35 @@ is grounded directly in the policy table `FIELD_REGISTRY` in `package/src/regist
 
 For what a pnpm setting means, see [pnpm settings](../references/pnpm-settings.md).
 Every field here is one pnpm 12 reads; settings no pnpm reads, pnpm 11's `confirmModulesPurge`, and the five build settings pnpm 12 accepts but never applies are not offered, and a config naming one fails the build. A pnpm 12 setting not listed here fails the build too (`is a pnpm 12 setting this plugin does not manage`) rather than shipping nowhere.
+
+## Deprecated fields
+
+pnpm 12 deprecates eleven of these fields and pnpm 13 does not read them. Each
+still builds and warns.[^deprecations] A field is converted when the settings
+catalog says its successor does the same thing, the successor is managed here,
+and it is neither `overrides` nor `catalog`, which the hook must return flat.
+
+| field | successor | at build |
+| --- | --- | --- |
+| `auditLevel` | `audit.level` | converted |
+| `auditConfig` | `audit.ignore` | converted |
+| `updateConfig` | `update` | converted |
+| `sideEffectsCacheReadonly` | `sideEffectsCache.write` | `true` converted, `false` removed; needs pnpm 12.1, since 12.0 refuses the object |
+| `warnUnusedOverrides` | `overrides.unused`, which on pnpm 13 applies only through `export` | kept |
+| `catalogPrune`, `cleanupUnusedCatalogs` | `catalog.unused`, which on pnpm 13 applies only through `export` | kept |
+| `ignoredOptionalDependencies` | `overrides` with `:optional` | kept |
+| `peerDependencyRules` | `overrides` with `:peer`, which behaves differently | kept, never converted |
+| `dedupePeers` | `lockfile.format`, which behaves differently | kept |
+| `dedupePeerDependents` | none | kept; `false` does not warn |
+
+A converted field merges by its successor's strategy, so a consumer's update
+ignore list adds to the managed one. The strategy shown for a converted field
+below is its own policy row, which a build does not reach unless the value
+fails to convert. A wrapper's `enforcement` moves with the value. The build
+fails when one key is set in both spellings, when two fields that merge carry
+different `enforcement` or `excludeByRepo`, and when `auditConfig` holds a key with no successor
+(`ignoreCves`). What pnpm 13 cannot take from a hook is in
+[pnpm 13 hook settings](../limitations/pnpm-13-hook-settings.md).
 
 ## Resolution — 24 fields
 
@@ -94,11 +125,11 @@ sub-key together with its twin fails the build.
 
 `overrides` has the same kind of companion in the catalogs' `families`
 (`catalogs.<name>.families`): `freeze` emits one
-`"<owner>><member>": "<version>"` entry per owner glob and exact-version
-member, and merges the authored `overrides` over the result, so a
-hand-written selector wins. Each pins the owner's regular dependency edges
-only; pnpm never applies an override to a peer edge, and no family entry is
-global. Layered on by `package/src/plugin/families.ts`; the policy row is
+`"<owner>><member>:prod": "<version>"` entry per owner glob and exact-version
+member, and merges the authored `overrides` over the result. An authored
+untyped or `:prod` key with the same parent, target and ranges replaces the
+generated one, and so does a consumer's. Each pins the owner's regular dependencies only, leaves its declared peer
+range alone, and no family entry is global. Layered on by `package/src/plugin/families.ts`; the policy row is
 unchanged. The earlier `overridesFromCatalogs` directive fails the build
 (see [catalog families](../decisions/catalog-families.md)).
 
@@ -169,7 +200,9 @@ discovery and path rewrite — a `{ strategy: "rewrite" }` input discovers
 `public/patches/` and rewrites each entry to a distributed
 `node_modules/.pnpm-config/<name>/<rel>` path baked into `base`. This is
 layered on top of the field by `package/src/patches/`; the policy row
-above is unchanged. `patchesDir` stays `absent`/unmanaged and is never
+above is unchanged. A map must go from package to patch path: a
+`{ rules, unused }` section or a per-patch object fails the build, here and in
+`local.patchedDependencies`. `patchesDir` stays `absent`/unmanaged and is never
 read by the patch code.[^descriptors]
 
 ## Runtime config — 4 fields
@@ -237,7 +270,7 @@ read by the patch code.[^descriptors]
 ## Not covered
 
 Keys deliberately excluded from the policy table — present in
-[pnpm settings](../references/pnpm-settings.md) but absent from every
+[pnpm settings](../references/pnpm-settings.md) but absent from
 the policy table in `package/src/registry.ts`[^descriptors] — with the
 classification reason:
 
@@ -262,3 +295,5 @@ The maintainer-side shape of a policy entry (`strategy` and `enforcement`, laid 
 [^descriptors]: descriptors
 
 [^settings-catalog]: settings-catalog
+
+[^deprecations]: deprecations

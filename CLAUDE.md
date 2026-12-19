@@ -27,7 +27,7 @@ task touches the area it covers; do not load the bundle by default.
   managed pnpm settings), `cli.md` (`upgrade`, `export`, `preview`, `sync`),
   `patches.md` (patch discovery and path rewrite). Load the matching module
   before editing `package/src/**` under that area.
-- `okf/decisions/` (30, two deprecated) — a choice made, the alternatives
+- `okf/decisions/` (31, two deprecated) — a choice made, the alternatives
   rejected, and why. Load before changing something that looks arbitrary —
   e.g. why builds never write (`builds-never-write.md`), why Effect is fenced
   to build time (`effect-at-build-time-only.md`), why every pnpm setting's
@@ -37,7 +37,9 @@ task touches the area it covers; do not load the bundle by default.
   is `{ dependency, peer, source }` (`catalog-entry-outputs.md`), why
   families lock exact members and scope their overrides to owners
   (`catalog-families.md`), why `sync` moves only workspace entries and
-  `upgrade` only npm ones (`sync-owns-workspace-entries.md`), or why the examples
+  `upgrade` only npm ones (`sync-owns-workspace-entries.md`), why a managed
+  value replaces a default pnpm filled in
+  (`managed-values-beat-prefilled-defaults.md`), or why the examples
   link the package's TypeScript source through tsx
   (`workspace-source-links.md`) — before reversing it. A deprecated Decision
   names its replacement in `superseded_by`; read the successor instead.
@@ -61,7 +63,7 @@ task touches the area it covers; do not load the bundle by default.
   `manifest`, `freeze`, `strategy`, `divergence`, `enforcement`,
   `interop-group`, `materialize`, `family`, `owner`). Load when a word in this codebase doesn't
   mean what the wider pnpm/Effect ecosystem means by it.
-- `okf/limitations/` (2) and `okf/references/pnpm-settings.md` — known edges
+- `okf/limitations/` (3) and `okf/references/pnpm-settings.md` — known edges
   of a contract, and the mirrored citation point for what a pnpm setting
   means when the docs and the schemastore schema disagree.
 - `okf/models/field-policy.md` — the maintainer-side shape of one

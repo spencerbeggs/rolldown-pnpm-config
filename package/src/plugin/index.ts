@@ -11,6 +11,8 @@ interface Frozen {
 	readonly base: Base;
 	readonly manifest: Manifest;
 	readonly name: string;
+	/** What the bundler is told about the config, once: deprecated settings and what became of them. */
+	readonly warnings: readonly string[];
 }
 
 const PNPMFILE_SPEC = "rolldown-pnpm-config/virtual/pnpmfile";
@@ -35,6 +37,7 @@ export interface PluginDeps {
  */
 export function createPnpmConfigPlugin(config: PluginConfig, deps: PluginDeps = { freeze }): Plugin {
 	let frozen: Promise<Frozen> | undefined;
+	let reported = false;
 	const getFrozen = (): Promise<Frozen> =>
 		// Patch discovery is rooted at process.cwd(), which under the normal
 		// tsdown/rolldown invocation (and turbo, which runs build scripts from the
@@ -47,6 +50,19 @@ export function createPnpmConfigPlugin(config: PluginConfig, deps: PluginDeps = 
 		// config as authored.
 		(frozen ??= Effect.runPromise(deps.freeze(withResolvedBuildPatches(config, process.cwd()))));
 
+	// The config is frozen once, so its warnings are told once, whichever pass
+	// loads first. They go through the bundler's own warning channel and never
+	// fail the build: building is all this plugin does. A consumer's own
+	// `failOnWarn` setting makes them fatal, by that consumer's choice.
+	const getFrozenAndReport = async (context: { warn(message: string): void }): Promise<Frozen> => {
+		const result = await getFrozen();
+		if (!reported) {
+			reported = true;
+			for (const warning of result.warnings) context.warn(warning);
+		}
+		return result;
+	};
+
 	return {
 		name: "rolldown-pnpm-config",
 		resolveId(source) {
@@ -57,11 +73,11 @@ export function createPnpmConfigPlugin(config: PluginConfig, deps: PluginDeps = 
 		},
 		async load(id) {
 			if (id === `\0${PNPMFILE_SPEC}`) {
-				const { base, manifest, name } = await getFrozen();
+				const { base, manifest, name } = await getFrozenAndReport(this);
 				return emitPnpmfileModule(base, manifest, name);
 			}
 			if (id === `\0${CATALOGS_SPEC}`) {
-				const { base } = await getFrozen();
+				const { base } = await getFrozenAndReport(this);
 				return emitCatalogsModule((base.catalogs ?? {}) as Record<string, Record<string, string>>);
 			}
 			return null;

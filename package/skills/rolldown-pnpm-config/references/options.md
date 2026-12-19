@@ -57,17 +57,25 @@ catalog's entries:
 | `name` | Required. Unique across the whole config, not per catalog; `upgrade --family <name>` selects by it |
 | `members` | Required list of exact entry names or globs (`effect`, `@effect/*`). A name that is no entry, or a glob matching none, fails the build |
 | `exclude` | List of names or globs removed from `members`; wins over `members` |
-| `owners` | List of package-name globs (`@acme/*`). Each adds `"<owner>><member>": "<version>"` to `overrides` for every member |
+| `owners` | List of package-name globs (`@acme/*`). Each adds `"<owner>><member>:prod": "<version>"` to `overrides` for every member |
 
 Every member's `dependency` must be one exact version, and its `source` must
 not be `"workspace"`. A package belongs to at most one family. `members`,
-`exclude` and `owners` must be lists, never strings. An owner override pins
-regular dependency edges only: pnpm never applies it to a peer edge, and no
-family override is graph-wide. An authored `overrides` selector wins over a
-generated one, but a global authored selector (no parent) on a member must
-equal the member's exact version, or the build fails; a parent-scoped one
-(`<parent>><member>`) always builds. `upgrade --yes` and `--check` skip members unless
-`--family <name>` names their family, and a `--family` run moves only the
+`exclude` and `owners` must be lists, never strings. An owner override pins the
+owner's regular `dependencies` only. It leaves the owner's declared peer range
+alone, does not pin a member under `optionalDependencies` or
+`devDependencies`, and is never graph-wide. An authored untyped or `:prod` key
+with the same parent, target and ranges replaces the generated one. An authored untyped
+key with a different range on either side (`"@acme/*@2>effect"`) makes the
+generated key untyped, so pnpm ranks the two by specificity; outside the
+authored range that owner's peer range can then be rewritten. A consumer's
+`overrides` at install, and `local` or kept file entries on export, replace a
+generated key by the same rule; a `:prod` key the author wrote stays as
+written. A global
+authored selector (no parent) on a member must equal the member's exact
+version, or the build fails; a parent-scoped one (`<parent>><member>`) always
+builds. `upgrade --yes` and `--check` skip members unless `--family <name>`
+names their family, and a `--family` run moves only the
 named families' members; `--check` reports a newer member as
 informational. A family of one locks a standalone tool. Keep the lists
 literal: `upgrade --family` refuses a list it cannot read statically.
@@ -120,6 +128,42 @@ with its twin setting (`overrides.unused` and `warnUnusedOverrides`);
 as an `unused` other than its two. `local` goes through the same checks. A
 `pnpm-workspace.yaml` that sets a sub-key beside its twin is accepted on
 export, preview and `sync --check`, the sub-key winning as pnpm reads it.
+
+### Deprecated settings and pnpm 13
+
+pnpm 12 deprecates eleven managed settings and pnpm 13 does not read them. Write
+the replacement in new configs:
+
+| Deprecated | Write instead | Build |
+| --- | --- | --- |
+| `auditLevel`, `auditConfig` | `audit: { level, ignore }` | converts, warns |
+| `updateConfig` | `update: { ignoreDeps }` | converts, warns |
+| `sideEffectsCacheReadonly` | `sideEffectsCache: { read: true, write: false }` | converts `true`, removes `false`, warns |
+| `warnUnusedOverrides` | `overrides: { rules, unused }`; on pnpm 13 `unused` applies only through `export` | keeps, warns |
+| `catalogPrune`, `cleanupUnusedCatalogs` | `catalog: { entries, unused }`; on pnpm 13 `unused` applies only through `export` | keeps, warns |
+| `ignoredOptionalDependencies` | `overrides` with `:optional` | keeps, warns |
+| `peerDependencyRules` | `overrides` with `:peer`, which behaves differently | keeps, warns; never converted |
+| `dedupePeers`, `dedupePeerDependents` | remove it | keeps, warns (not for `dedupePeerDependents: false`) |
+
+A kept setting still applies on pnpm 12. A managed `sideEffectsCacheReadonly`
+needs pnpm 12.1 or later: 12.0 refuses the converted object. These fail the build: one key in both
+spellings (`auditLevel` beside `audit.level`), settings that merge with
+different `enforcement` or `excludeByRepo`, and an `auditConfig` key with no successor
+(`ignoreCves`). Only the build and `export` print the warnings; a bundler's
+`failOnWarn` makes them fatal.
+
+On pnpm 13 a hook cannot set `overrides.unused` or `catalog.unused`; both apply
+there only through `export`. `export` writes for the pnpm the root
+`package.json` pins (`devEngines.packageManager`, then `packageManager`, the
+lowest version of a range; a version with no lowest one, such as `latest`, is
+skipped). For settings the plugin or `local` manages it writes `audit`, `update`
+and `sideEffectsCache`. With a lowest pnpm of 12.24 or later it also writes
+`overrides: { rules, unused }`, and a prune policy as
+`catalog: { entries, unused }` on 12 and in every catalog as
+`catalogs.<name>: { entries, unused }` on 13. For an earlier pnpm, which cannot
+read those forms, or with no pin, it keeps `overrides`, `warnUnusedOverrides`
+and `catalogPrune` flat, unless the file already nests that setting. Settings
+nobody manages keep their spelling. `local` may use a deprecated key, but not beside its successor.
 
 ### `sync`
 
@@ -239,12 +283,13 @@ A directive is recognized only when its keys are a non-empty subset of
 | `overrides` | A flat `Record<string, string>` or `{ rules, unused }` (see "`overrides` and `catalog`: two forms each"). Fed by the catalogs' `families` owners; a family with owners still creates `overrides` when none is authored |
 | `catalog` | A flat map or `{ entries, mode, defaultSaveTarget, unused }`, folded into `catalogs.default` at build time; never in the shipped payload |
 | `peerDependencyRules` | Adds `allowedVersionsFromCatalogs` beside `allowedVersions`, `ignoreMissing`, `allowAny` (see below) |
-| `patchedDependencies` | Also accepts `{ strategy: "rewrite" }`, the default when `public/patches/` has files: discovers patches and rewrites their paths to `node_modules/.pnpm-config/<name>/` |
+| `patchedDependencies` | Also accepts `{ strategy: "rewrite" }`, the default when `public/patches/` has files: discovers patches and rewrites their paths to `node_modules/.pnpm-config/<name>/`. A map must go from package to patch path, in `local` too; a `{ rules, unused }` section or a per-patch object fails the build |
 | `audit`, `update` | Sections. List keys union with the consumer's; other keys are the consumer's when set |
 | `catalogs` | Not a settings value: built from the top-level `catalogs` key; enforcement `warn` |
 
 ### `peerDependencyRules.allowedVersionsFromCatalogs`
 
+Part of the deprecated `peerDependencyRules`: pnpm 13 does not read the rules.
 One directive or an array. For each catalog entry with an exact pinned
 version, emits `"<name>@<pin>><peer>"` valued at the peer package's catalog
 version. Merged into `allowedVersions` at build time, then stripped; an
@@ -259,7 +304,22 @@ authored entry wins on a clash.
 ## Strategies
 
 How the pnpmfile merges the managed value with the consumer's local one.
-`local` below is the consumer's `pnpm-workspace.yaml` value.
+`local` below is the value pnpm hands the hook.
+
+pnpm hands over its own defaults as if they were set. `local` counts as unset
+when it equals pnpm's fixed default and the consumer declares the setting in
+neither `pnpm-workspace.yaml`, the global `config.yaml` nor a `pnpm_config_*`
+variable (the last two only for a setting pnpm reads there). Any spelling
+declares it, deprecated ones and sub-keys included. A command-line flag that
+repeats the default loses to the managed value; any other flag wins.
+`networkConcurrency`, `workspaceConcurrency` and `virtualStoreDirMaxLength` have
+computed defaults, so their managed values apply only through `export`. A
+managed list replaces pnpm's default list, so include the defaults to keep:
+`hoistPattern: ["*eslint*"]` drops `*`, and `gitShallowHosts: ["git.acme.com"]`
+drops `github.com` and the rest. When two plugins manage one setting and the
+first sets pnpm's default, the later plugin's value wins. A
+`pnpm-workspace.yaml` with a flow-style root, a root `<<`, an `include` or
+several documents keeps every incoming value.
 
 | Strategy | Merge |
 | --- | --- |
@@ -268,7 +328,7 @@ How the pnpmfile merges the managed value with the consumer's local one.
 | `arrayUnion` | Union of both lists, deduped and sorted. Quiet |
 | `arrayRecordUnion` | Per-key union of string-array records, sorted, empty keys dropped. Quiet |
 | `sectionMerge` | List-valued keys union like `arrayUnion`; any other key is `local ?? managed`. Quiet |
-| `overrides` | Local wins per key; a differing key is an override divergence |
+| `overrides` | Local wins per key; a differing key is an override divergence. A family's generated key also gives way to a local key for the same edge |
 | `peerDependencyRules` | `allowedVersions` like `overrides`; `ignoreMissing` and `allowAny` union |
 | `catalogs` | Each catalog merged, local wins per package, with override divergences. A local change that names one version re-derives `<name>:exact`; `<name>:peers` keeps its managed value |
 | `securityFlag` | `local ?? managed`; diverges when local sets `false` over a managed `true` |
@@ -291,7 +351,7 @@ means (from the pnpm settings catalog). Each takes a bare value or
 | `minimumReleaseAgeExclude` | `arrayUnion` | `absent` | Dependencies that always install the newest version, exempt from `minimumReleaseAge`. |
 | `supportedArchitectures` | `arrayRecordUnion` | `absent` | Architectures (`os`, `cpu`, `libc`) to install optional dependencies for, whatever the host is. |
 | `audit` | `sectionMerge` | `absent` | The `pnpm audit` section: the minimum `level` to report, the advisories to `ignore`, and whether to prune stale ignores. |
-| `auditConfig` | `arrayRecordUnion` | `absent` | The deprecated spelling of `audit.ignore`: the GitHub advisory IDs (`ignoreGhsas`) `pnpm audit` ignores. |
+| `auditConfig` | `arrayRecordUnion` | `absent` | Deprecated spelling of `audit.ignore`, converted to it at build: the GitHub advisory IDs (`ignoreGhsas`) `pnpm audit` ignores. |
 | `overrides` | `overrides` | `warn` | This field allows you to instruct pnpm to override any dependency in the dependency graph, including peer dependencies. |
 | `peerDependencyRules` | `peerDependencyRules` | `warn` | Deprecated: `peerDependencyRules` only suppresses peer dependency warnings after resolution without changing `peerDependencies`. |
 | `strictDepBuilds` | `securityFlag` | `warn` | Exit non-zero when any dependency has an unreviewed build script. |
@@ -300,7 +360,7 @@ means (from the pnpm settings catalog). Each takes a bare value or
 | `allowBuilds` | `allowBuilds` | `warn` | Packages whose build scripts are allowed (`true`) or refused (`false`), by name or `name@version`. |
 | `ignoredOptionalDependencies` | `arrayUnion` | `absent` | Deprecated: use `overrides` with `:optional` and `"-"` instead (for example, `"fsevents:optional": "-"` and `"@esbuild/*:optional": "-"`). |
 | `update` | `sectionMerge` | `absent` | The `pnpm update` and `pnpm outdated` section: patterns to skip, change intent, GitHub Actions updates. |
-| `updateConfig` | `mapChildWins` | `absent` | Deprecated spelling of `update`; use `update`. |
+| `updateConfig` | `mapChildWins` | `absent` | Deprecated spelling of `update`, converted to it at build. |
 | `catalog` | `mapChildWins` | `warn` | The default catalog: dependency names and the version ranges the `catalog:` protocol resolves to. |
 | `minimumReleaseAgeStrict` | `scalar` | `warn` | Whether resolution fails when no version in the requested range satisfies `minimumReleaseAge`. |
 | `minimumReleaseAgeIgnoreMissingTime` | `scalar` | `warn` | Skip the `minimumReleaseAge` check for a package whose registry metadata has no `time` field. |
@@ -341,7 +401,7 @@ means (from the pnpm settings catalog). Each takes a bare value or
 | `ignoreScripts` | `scalar` | `absent` | Run no scripts defined in the project `package.json` or its dependencies. |
 | `childConcurrency` | `scalar` | `absent` | Maximum child processes allocated at once to build `node_modules`. |
 | `sideEffectsCache` | `scalar` | `absent` | Use and cache (pre/post)install hook results: a boolean, or `{ read, write, remote, exclude }`. |
-| `sideEffectsCacheReadonly` | `scalar` | `absent` | Use the side effects cache when present but never create it for new packages. |
+| `sideEffectsCacheReadonly` | `scalar` | `absent` | Deprecated, converted to `sideEffectsCache` at build: use the side effects cache when present but never create it for new packages. |
 | `nodeOptions` | `scalar` | `absent` | Options passed to Node.js through `NODE_OPTIONS` when running scripts. |
 | `verifyDepsBeforeRun` | `scalar` | `absent` | Whether `pnpm run` and `pnpm exec` check the state of dependencies first, and what they do when it is stale: `install`, `warn`, `error`, `prompt`, `true` (check only) or `false`. |
 | `enablePrePostScripts` | `scalar` | `absent` | Run `pre` and `post` scripts automatically around the main script. |
@@ -360,10 +420,10 @@ means (from the pnpm settings catalog). Each takes a bare value or
 | `nodeVersion` | `scalar` | `absent` | Node.js version used when checking a package's `engines` field. |
 | `nodeDownloadMirrors` | `mapChildWins` | `absent` | Custom Node.js download mirrors, keyed by release channel (`release`, `rc`, `nightly`, ...), each value the complete base URL for its channel. |
 | `catalogMode` | `scalar` | `absent` | Whether and how `pnpm add` adds dependencies to the default catalog. |
-| `catalogPrune` | `scalar` | `absent` | Whether pnpm prunes catalog entries no project uses; also written as `catalog.unused`. |
+| `catalogPrune` | `scalar` | `absent` | Deprecated: use `catalog.unused`. Whether pnpm prunes catalog entries no project uses. |
 | `saveCatalogName` | `scalar` | `absent` | The catalog a newly saved dependency goes into; also written as `catalog.defaultSaveTarget`. |
-| `warnUnusedOverrides` | `scalar` | `absent` | Whether pnpm warns about overrides no dependency matches; also written as `overrides.unused`. |
-| `cleanupUnusedCatalogs` | `scalar` | `absent` | Former name of `catalogPrune`, which removes catalog entries no project uses; `catalogPrune` wins when both are set. |
+| `warnUnusedOverrides` | `scalar` | `absent` | Deprecated: use `overrides.unused`. Whether pnpm warns about overrides no dependency matches. |
+| `cleanupUnusedCatalogs` | `scalar` | `absent` | Deprecated: use `catalog.unused`. Former name of `catalogPrune`, which removes catalog entries no project uses; `catalogPrune` wins when both are set. |
 | `linkWorkspacePackages` | `scalar` | `absent` | Whether a bare version range resolves to a matching workspace package: `true`, `false`, or `deep` to link in dependencies of dependencies too. |
 | `preferWorkspacePackages` | `scalar` | `absent` | When `true`, prefer a workspace package over a registry pick even when the registry version is newer than the workspace one. |
 | `saveWorkspaceProtocol` | `scalar` | `absent` | How `pnpm add` and `pnpm update` write a dependency linked to a workspace package: `true` saves `workspace:` with the range, `false` saves the range alone, `rolling` saves `workspace:^`/`workspace:~`. |
@@ -371,7 +431,7 @@ means (from the pnpm settings catalog). Each takes a bare value or
 | `ignoreWorkspaceCycles` | `scalar` | `absent` | Suppress the report a recursive install makes when the selected workspace projects depend on each other in a cycle. |
 | `disallowWorkspaceCycles` | `scalar` | `absent` | Make a cycle among the selected workspace projects an error (`ERR_PNPM_DISALLOW_WORKSPACE_CYCLES`) rather than a warning. |
 | `workspaceConcurrency` | `scalar` | `absent` | How many projects a recursive command processes at once; a zero or negative value is subtracted from the available parallelism. |
-| `auditLevel` | `scalar` | `absent` | The deprecated spelling of `audit.level`: the lowest advisory severity `pnpm audit` reports. |
+| `auditLevel` | `scalar` | `absent` | Deprecated spelling of `audit.level`, converted to it at build: the lowest advisory severity `pnpm audit` reports. |
 | `resolutionMode` | `scalar` | `absent` | Resolution algorithm: `highest` (default), `time-based` or `lowest-direct`. |
 | `savePrefix` | `scalar` | `absent` | Prefix on versions `pnpm add` saves to `package.json` (`^`, `~` or empty). |
 | `saveExact` | `scalar` | `absent` | When set to `true`, `pnpm add` saves the resolved version without a range operator, as the `--save-exact` CLI option does. |

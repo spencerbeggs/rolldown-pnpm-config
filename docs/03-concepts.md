@@ -22,9 +22,25 @@ Each package is a bare dependency string, or an object naming what it writes: `{
 
 The peers catalog is emitted under the colon-delimited name `<name>:peers`. Earlier releases also emitted a legacy camelCase alias (`<name>Peers`); that name is no longer generated, so a repo still referencing `catalog:<name>Peers` must switch to `catalog:<name>:peers`.
 
+## Accepting another peer version
+
+To let a package accept a peer version its own range refuses, write an `overrides` entry with the `:peer` suffix. It works on pnpm 12 and pnpm 13:
+
+```ts
+overrides: { "@acme/widget>react:peer": "^18.0.0 || ^19.0.0" },
+```
+
+The value replaces the range `@acme/widget` declares. It is not added to it, so list every version you accept.
+
+`peerDependencyRules` is the deprecated way to do this. pnpm 12 still applies it and pnpm 13 does not read it. The plugin keeps it as you wrote it and warns at build and on export. It never converts it, because `:peer` overrides do more than silence a warning:
+
+- `allowedVersions` adds to the declared range. A `:peer` override replaces it.
+- `allowAny` accepts any version without changing resolution. `"react:peer": "*"` widens the declared range and can change which version the peer resolves to.
+- `ignoreMissing` has no equivalent. `"react:peer": "-"` removes the peer, so the package stops receiving it.
+
 ## Deriving peer allowedVersions from a catalog
 
-`peerDependencyRules.allowedVersionsFromCatalogs` derives version-qualified `peerDependencyRules.allowedVersions` rules from a catalog, so you do not hand-maintain a rule per package. It is a build-time directive: the plugin resolves it, folds the result into `allowedVersions` and bakes it into the emitted pnpmfile, so it applies through both the runtime hook and `rolldown-pnpm-config export`.
+This directive is part of the deprecated `peerDependencyRules`, so its rules have no effect on pnpm 13. `peerDependencyRules.allowedVersionsFromCatalogs` derives version-qualified `peerDependencyRules.allowedVersions` rules from a catalog, so you do not hand-maintain a rule per package. It is a build-time directive: the plugin resolves it, folds the result into `allowedVersions` and bakes it into the emitted pnpmfile, so it applies through both the runtime hook and `rolldown-pnpm-config export`.
 
 ```ts
 peerDependencyRules: {
@@ -57,7 +73,19 @@ catalogs: {
 
 Every member is locked: its `dependency` must be one exact version (a family of one locks a standalone tool), it cannot be a `source: "workspace"` entry, and `upgrade` moves it only when `--family <name>` names its family. A `--family` run moves only the named families' members; an entry in no family moves only on a plain `upgrade`. A package belongs to one family at most, and a family name is unique across the whole config. An exact name that is no entry, or a glob that matches none, fails the build, so a typo cannot silently shrink the family.
 
-Each owner glob adds one pnpm override per member, `"<owner>><member>": "<version>"`, so a package matching `@acme/*` that depends on `effect` resolves exactly `4.1.7`. The override is baked into the emitted pnpmfile at build time and applies through the runtime hook, `rolldown-pnpm-config export` and `preview`. It is scoped, never global: a package that matches no owner keeps its own resolution, so the graph may hold two copies rather than force a dedupe. It also pins regular dependency edges only. pnpm does not apply an override to a peer edge (it rewrites the declared peer range, but the package still resolves the consumer's copy), so a member an owner reaches through a peer is fixed by the consumer's own `catalog:` dependency, which the exact rule already pins. Authored `overrides` merge with the generated ones, and an authored selector wins over a generated one.
+Each owner glob adds one pnpm override per member, `"<owner>><member>:prod": "<version>"`, so a package matching `@acme/*` that depends on `effect` resolves exactly `4.1.7`. The override is baked into the emitted pnpmfile at build time and applies through the runtime hook, `rolldown-pnpm-config export` and `preview`. It is scoped, never global: a package that matches no owner keeps its own resolution, so the graph may hold two copies rather than force a dedupe. The `:prod` suffix limits it to the owner's regular `dependencies`:
+
+- A peer range the owner declares stays as it is. A member an owner reaches through a peer is fixed by the consumer's own `catalog:` dependency, which the exact rule already pins.
+- A member the owner lists under `optionalDependencies` or `devDependencies` is not pinned.
+
+Authored `overrides` merge with the generated ones. An authored key for the same owner and member, untyped or with `:prod`, replaces the generated one when its ranges are the same too. An authored untyped key that adds a version range to either side, such as `"@acme/*@2>effect"`, applies inside that range. The generated key is then written without `:prod`, so pnpm ranks the two by how specific they are. Outside your range the generated key still pins the member, and it can then also rewrite that owner's peer range.
+
+A consuming repo's own `overrides` follow the same rule at install, and so do the overrides `export` takes from `local`. A repo that writes `"@acme/widget>effect"` over a generated `"@acme/widget>effect:prod"` gets its own version and the usual divergence warning. The rule covers generated keys only: a `:prod` key you write yourself stays, and pnpm ranks it above an untyped one.
+
+Two cases fall outside the rule, and the generated pin wins in both without a warning from the plugin:
+
+- **Two plugins.** An earlier plugin's generated pin beats an untyped override that a later plugin's author wrote for the same owner and member. The later plugin should write its key with `:prod`.
+- **A different owner glob.** A repo's ranged key whose owner glob only overlaps yours, such as `"*>effect@>=4"` against `"@acme/*>effect:prod"`, does not replace the pin. The repo should use the same owner glob, name the package, or add `:prod` after the range.
 
 The earlier `overridesFromCatalogs` directive is gone; a config that sets it fails the build. Declare a family with `owners`, or write `overrides`, instead.
 
@@ -70,6 +98,33 @@ When the hook merges your config into a consuming repo, the repo may already dec
 - `error` — fail the install. The divergence is rejected and pnpm stops.
 
 The base rule is that the child config wins: a consuming repo can override a managed value. Enforcement governs how loud that override is. A repo on `warn` keeps its own value and sees a notice; a repo on `error` cannot diverge at all.
+
+### Settings the repo did not set
+
+pnpm gives the hook its own default for many settings, in the same form as a value the repo chose. A managed value wins over such a default. The repo's value wins when the repo declares the setting in one of these places, even when it writes out pnpm's default:
+
+- its `pnpm-workspace.yaml`
+- pnpm's global `config.yaml`, for a setting pnpm reads there
+- a `pnpm_config_*` environment variable, for a setting pnpm reads there
+
+Any spelling counts: `sideEffectsCacheReadonly` declares `sideEffectsCache`, and `catalog.mode` declares `catalogMode`.
+
+A managed list replaces pnpm's default list; it is not added to it. An empty list replaces it too. `hoistPattern: ["*eslint*"]` drops pnpm's `*`, and `gitShallowHosts: ["git.acme.com"]` drops `github.com` and the other default hosts. Include the defaults you want to keep:
+
+```ts
+gitShallowHosts: ["github.com", "gitlab.com", "git.acme.com"],
+```
+
+A list the repo declares itself is still merged with the managed one.
+
+Some cases behave differently:
+
+- **Command-line flags.** A hook cannot see flags. A flag set to anything but pnpm's default wins. A flag that repeats the default loses to the managed value.
+- **Defaults pnpm computes.** pnpm works out `networkConcurrency`, `workspaceConcurrency` and `virtualStoreDirMaxLength` itself, so their defaults look the same as a flag. The hook never replaces them. Managed values for these three apply only through [`export`](./06-exporting.md).
+- **Two plugins that manage one setting.** The first plugin's value normally wins. When that value is pnpm's own default, the second plugin cannot tell it from a default nobody set, so the second plugin's value wins.
+- **A `pnpm-workspace.yaml` the hook cannot scan.** The hook reads the file line by line, without a YAML parser. With a flow-style root (`{ ... }`), a `<<` merge key at the root, an `include` key or several documents, it keeps every value pnpm hands it.
+
+### Two kinds of divergence
 
 Divergences come in two kinds, which drive two separate warning boxes. An override divergence is a plain value mismatch — the repo set something different from the managed default. A security divergence is a value mismatch on a security-relevant field, such as a weakened `minimumReleaseAge` or a loosened build allowlist; it gets its own box so it stands out from routine overrides.
 

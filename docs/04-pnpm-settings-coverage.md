@@ -1,10 +1,10 @@
 # pnpm settings coverage
 
-This page lists every `pnpm-workspace.yaml` setting this plugin manages and the settings it deliberately does not manage. The plugin covers a curated set of settings that make sense to centralize across repos; everything else is left to each consumer. Every supported setting can be overridden per-consumer by passing a `{ value, enforcement }` pair in the `PluginConfig` object — see [concepts](./03-concepts.md) for the full enforcement model. The complete pnpm settings reference is at [pnpm.io/settings](https://pnpm.io/settings).
+This page lists every `pnpm-workspace.yaml` setting this plugin manages, the deprecated ones and the settings it deliberately does not manage. It also says what changes on [pnpm 13](#pnpm-13). The plugin covers a curated set of settings that make sense to centralize across repos; everything else is left to each consumer. Every supported setting can be overridden per-consumer by passing a `{ value, enforcement }` pair in the `PluginConfig` object — see [concepts](./03-concepts.md) for the full enforcement model. The complete pnpm settings reference is at [pnpm.io/settings](https://pnpm.io/settings).
 
 ## Supported settings
 
-The plugin manages 110 settings in total. The **Enforcement** column shows the default behavior when a consuming repo diverges from the managed value:
+The plugin manages 113 settings in total: the 102 in this section and 11 [deprecated settings](#deprecated-settings). The **Enforcement** column shows the default behavior when a consuming repo diverges from the managed value:
 
 - `absent` — divergence is allowed silently; the local config wins.
 - `warn` — divergence is allowed but prints a warning box describing the conflict.
@@ -18,7 +18,6 @@ Security-relevant settings default to `warn` so divergences are visible without 
 | `catalogs` | warn | [catalogs](https://pnpm.io/settings#catalogs) |
 | `catalog` | warn | [catalog](https://pnpm.io/settings#catalog) |
 | `overrides` | warn | [overrides](https://pnpm.io/settings#overrides) |
-| `peerDependencyRules` | warn | [peerDependencyRules](https://pnpm.io/settings#peerdependencyrules) |
 | `allowBuilds` | warn | [allowBuilds](https://pnpm.io/settings#allowbuilds) |
 | `strictDepBuilds` | warn | [strictDepBuilds](https://pnpm.io/settings#strictdepbuilds) |
 | `blockExoticSubdeps` | warn | [blockExoticSubdeps](https://pnpm.io/settings#blockexoticsubdeps) |
@@ -35,10 +34,7 @@ Security-relevant settings default to `warn` so divergences are visible without 
 | `minimumReleaseAgeExclude` | absent | [minimumReleaseAgeExclude](https://pnpm.io/settings#minimumreleaseageexclude) |
 | `supportedArchitectures` | absent | [supportedArchitectures](https://pnpm.io/settings#supportedarchitectures) |
 | `audit` | absent | [audit](https://pnpm.io/settings#audit) |
-| `auditConfig` | absent | [auditConfig](https://pnpm.io/settings#auditconfig) |
-| `ignoredOptionalDependencies` | absent | [ignoredOptionalDependencies](https://pnpm.io/settings#ignoredoptionaldependencies) |
 | `update` | absent | [update](https://pnpm.io/settings#update) |
-| `updateConfig` | absent | [updateConfig](https://pnpm.io/settings#updateconfig) |
 
 ### Hoisting & node-modules
 
@@ -74,8 +70,6 @@ Security-relevant settings default to `warn` so divergences are visible without 
 | `peersSuffixMaxLength` | absent | [peersSuffixMaxLength](https://pnpm.io/settings#peerssuffixmaxlength) |
 | `sharedWorkspaceLockfile` | absent | [sharedWorkspaceLockfile](https://pnpm.io/settings#sharedworkspacelockfile) |
 | `autoInstallPeers` | absent | [autoInstallPeers](https://pnpm.io/settings#autoinstallpeers) |
-| `dedupePeerDependents` | absent | [dedupePeerDependents](https://pnpm.io/settings#dedupepeerdependents) |
-| `dedupePeers` | absent | [dedupePeers](https://pnpm.io/settings#dedupepeers) |
 | `strictPeerDependencies` | absent | [strictPeerDependencies](https://pnpm.io/settings#strictpeerdependencies) |
 | `resolvePeersFromWorkspaceRoot` | absent | [resolvePeersFromWorkspaceRoot](https://pnpm.io/settings#resolvepeersfromworkspaceroot) |
 
@@ -88,7 +82,6 @@ Security-relevant settings default to `warn` so divergences are visible without 
 | `ignoreScripts` | absent | [ignoreScripts](https://pnpm.io/settings#ignorescripts) |
 | `childConcurrency` | absent | [childConcurrency](https://pnpm.io/settings#childconcurrency) |
 | `sideEffectsCache` | absent | [sideEffectsCache](https://pnpm.io/settings#sideeffectscache) |
-| `sideEffectsCacheReadonly` | absent | [sideEffectsCacheReadonly](https://pnpm.io/settings#sideeffectscachereadonly) |
 | `nodeOptions` | absent | [nodeOptions](https://pnpm.io/settings#nodeoptions) |
 | `verifyDepsBeforeRun` | absent | [verifyDepsBeforeRun](https://pnpm.io/settings#verifydepsbeforerun) |
 | `enablePrePostScripts` | absent | [enablePrePostScripts](https://pnpm.io/settings#enableprepostscripts) |
@@ -111,12 +104,12 @@ Security-relevant settings default to `warn` so divergences are visible without 
 | `nodeVersion` | absent | [nodeVersion](https://pnpm.io/settings#nodeversion) |
 | `nodeDownloadMirrors` | absent | [nodeDownloadMirrors](https://pnpm.io/settings#nodedownloadmirrors) |
 
-### Catalog, workspace & audit
+### Catalog & workspace
 
 | Setting | Enforcement | pnpm docs |
 | --- | --- | --- |
 | `catalogMode` | absent | [catalogMode](https://pnpm.io/settings#catalogmode) |
-| `cleanupUnusedCatalogs` | absent | [cleanupUnusedCatalogs](https://pnpm.io/settings#cleanupunusedcatalogs) |
+| `saveCatalogName` | absent | also written as `catalog.defaultSaveTarget` |
 | `linkWorkspacePackages` | absent | [linkWorkspacePackages](https://pnpm.io/settings#linkworkspacepackages) |
 | `preferWorkspacePackages` | absent | [preferWorkspacePackages](https://pnpm.io/settings#preferworkspacepackages) |
 | `saveWorkspaceProtocol` | absent | [saveWorkspaceProtocol](https://pnpm.io/settings#saveworkspaceprotocol) |
@@ -124,7 +117,6 @@ Security-relevant settings default to `warn` so divergences are visible without 
 | `ignoreWorkspaceCycles` | absent | [ignoreWorkspaceCycles](https://pnpm.io/settings#ignoreworkspacecycles) |
 | `disallowWorkspaceCycles` | absent | [disallowWorkspaceCycles](https://pnpm.io/settings#disallowworkspacecycles) |
 | `workspaceConcurrency` | absent | [workspaceConcurrency](https://pnpm.io/settings#workspaceconcurrency) |
-| `auditLevel` | absent | [auditLevel](https://pnpm.io/settings#auditlevel) |
 
 ### Preferences
 
@@ -160,6 +152,45 @@ Security-relevant settings default to `warn` so divergences are visible without 
 | `gitChecks` | absent | [gitChecks](https://pnpm.io/settings#gitchecks) |
 | `embedReadme` | absent | [embedReadme](https://pnpm.io/settings#embedreadme) |
 | `publishBranch` | absent | [publishBranch](https://pnpm.io/settings#publishbranch) |
+
+## Deprecated settings
+
+pnpm 12 deprecates these settings and pnpm 13 does not read them. A config that uses one still builds, with a warning. Write the replacement instead.
+
+| Deprecated setting | Enforcement | Write instead | What the build does |
+| --- | --- | --- | --- |
+| `auditLevel` | absent | `audit: { level }` | converts it |
+| `auditConfig` | absent | `audit: { ignore }` | converts it |
+| `updateConfig` | absent | `update: { ignoreDeps }` | converts it |
+| `sideEffectsCacheReadonly` | absent | `sideEffectsCache: { read: true, write: false }` | converts `true`, removes `false` |
+| `warnUnusedOverrides` | absent | `overrides: { rules, unused }`; on pnpm 13 the `unused` part applies only through `export` | keeps it |
+| `catalogPrune`, `cleanupUnusedCatalogs` | absent | `catalog: { entries, unused }`; on pnpm 13 the `unused` part applies only through `export` | keeps it |
+| `ignoredOptionalDependencies` | absent | `overrides` with `:optional`, such as `"fsevents:optional": "-"` | keeps it |
+| `peerDependencyRules` | warn | `overrides` with `:peer`; see [how they differ](./03-concepts.md#accepting-another-peer-version) | keeps it |
+| `dedupePeers` | absent | nothing; pnpm 12 suggests `lockfile: { format: "v13" }` when it was `true` | keeps it |
+| `dedupePeerDependents` | absent | nothing | keeps it; `false` does not warn |
+
+A setting the build keeps still applies on pnpm 12. A managed `sideEffectsCacheReadonly: true` needs pnpm 12.1 or later, because pnpm 12.0 refuses the object it is converted to.
+
+The bundler prints the warnings at build, and `export` prints them too. `preview`, `upgrade` and `sync` do not. A bundler option such as tsdown's `failOnWarn` makes them fail the build.
+
+Some configs are refused because it is not clear which value you mean:
+
+- The same thing set in both spellings, such as `auditLevel` beside `audit.level`. `auditLevel` beside an `audit` that sets only `ignore` is fine.
+- Settings that merge into one, such as `auditLevel` and `auditConfig`, with different `enforcement` or `excludeByRepo`.
+- An `auditConfig` key pnpm does not read, such as `ignoreCves`. Write GitHub advisory IDs under `audit.ignore`.
+
+`update.ignoreDeps` and `audit.ignore` are lists, so a consuming repo's own entries are added to the managed ones.
+
+## pnpm 13
+
+The emitted pnpmfile works on pnpm 13 for the settings pnpm 13 reads. These parts of a config have no effect there:
+
+- The deprecated settings the build keeps, from the table above.
+- `overrides.unused`. A hook cannot set it on pnpm 13. `export` writes it to `pnpm-workspace.yaml`, where pnpm 13 reads it.
+- `catalog.unused`. pnpm 13 prunes catalogs by the policy in the workspace file only, so pruning also needs `export`.
+
+`export` writes the spelling the repo's pinned pnpm reads, and the nested forms only for a pin of 12.24 or later. See [which spelling export writes](./06-exporting.md#which-spelling-export-writes).
 
 ## Unsupported settings
 

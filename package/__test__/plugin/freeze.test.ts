@@ -117,13 +117,17 @@ describe("freeze", () => {
 				overrides: { "tar@<1": ">=1" },
 			});
 			expect(base.overrides).toEqual({
-				"@effected/*>effect": "4.1.7",
-				"@effected/*>@effect/vitest": "4.1.7",
+				"@effected/*>effect:prod": "4.1.7",
+				"@effected/*>@effect/vitest:prod": "4.1.7",
 				"tar@<1": ">=1",
 			});
 			// `families` is not a managed field: it leaves no trace in base or manifest.
 			expect(base).not.toHaveProperty("families");
-			expect(manifest.overrides).toEqual({ strategy: "overrides", enforcement: "warn" });
+			expect(manifest.overrides).toEqual({
+				strategy: "overrides",
+				enforcement: "warn",
+				options: { generated: ["@effected/*>effect:prod", "@effected/*>@effect/vitest:prod"] },
+			});
 		}),
 	);
 
@@ -138,8 +142,29 @@ describe("freeze", () => {
 					},
 				},
 			});
-			expect(base.overrides).toEqual({ "own>effect": "4.1.7" });
-			expect(manifest.overrides).toEqual({ strategy: "overrides", enforcement: "warn" });
+			expect(base.overrides).toEqual({ "own>effect:prod": "4.1.7" });
+			expect(manifest.overrides).toEqual({
+				strategy: "overrides",
+				enforcement: "warn",
+				options: { generated: ["own>effect:prod"] },
+			});
+		}),
+	);
+
+	it.effect("lists only the generated keys as emitted, never a :prod key the author wrote", () =>
+		Effect.gen(function* () {
+			const { base, manifest } = yield* freeze({
+				name: "@test/cfg",
+				catalogs: {
+					effected: {
+						packages: { effect: "4.1.7" },
+						families: [{ name: "effect", members: ["effect"], owners: ["own", "ranged", "hand"] }],
+					},
+				},
+				overrides: { "ranged>effect@>=4": "4.1.5", "hand>effect:prod": "4.1.5" },
+			});
+			expect(Object.keys(base.overrides as object)).toContain("hand>effect:prod");
+			expect(manifest.overrides?.options).toEqual({ generated: ["own>effect:prod", "ranged>effect"] });
 		}),
 	);
 
@@ -169,6 +194,23 @@ describe("freeze", () => {
 				overrides: { " own>effect": "4.1.5" },
 			});
 			expect(base.overrides).toEqual({ " own>effect": "4.1.5" });
+		}),
+	);
+
+	it.effect("an authored untyped selector removes the generated :prod one from base.overrides", () =>
+		Effect.gen(function* () {
+			const { base } = yield* freeze({
+				name: "@test/cfg",
+				catalogs: {
+					effected: {
+						packages: { effect: "4.1.7" },
+						families: [{ name: "effect", members: ["effect"], owners: ["own"] }],
+					},
+				},
+				overrides: { "own>effect": "4.1.5" },
+			});
+			expect(base.overrides).toEqual({ "own>effect": "4.1.5" });
+			expect(base.overrides).not.toHaveProperty("own>effect:prod");
 		}),
 	);
 
@@ -206,7 +248,7 @@ describe("freeze", () => {
 					},
 				},
 			});
-			expect(base.overrides).toEqual({ "own>effect": "4.1.7" });
+			expect(base.overrides).toEqual({ "own>effect:prod": "4.1.7" });
 		}),
 	);
 
@@ -289,11 +331,16 @@ describe("freeze", () => {
 			expect(out.base.minimumReleaseAge).toBe(1440);
 			expect(out.base.publicHoistPattern).toEqual(["@types/*"]);
 			expect(out.manifest.minimumReleaseAge).toEqual({ strategy: "securityMin", enforcement: "warn" });
-			expect(out.manifest.strictDepBuilds).toEqual({ strategy: "securityFlag", enforcement: "warn" });
+			expect(out.manifest.strictDepBuilds).toMatchObject({ strategy: "securityFlag", enforcement: "warn" });
 			expect(out.manifest.publicHoistPattern).toEqual({
 				strategy: "arrayUnion",
 				enforcement: "absent",
-				options: { excludeByRepo: { "my-repo": ["@x/cli"] } },
+				options: {
+					excludeByRepo: { "my-repo": ["@x/cli"] },
+					prefilled: [[]],
+					declaredAs: ["publicHoistPattern"],
+					declaredSources: ["env"],
+				},
 			});
 		}),
 	);
@@ -429,8 +476,60 @@ describe("freeze on the pnpm 12 settings catalog", () => {
 			const error = yield* Effect.flip(freeze({ ...base, auditConfig: { ignoreCves: ["CVE-1"] } } as never));
 			expect(error.message).toContain("Invalid auditConfig");
 			expect(error.message).toContain("audit.ignore");
-			const ok = yield* freeze({ ...base, auditConfig: { ignoreGhsas: ["GHSA-x"] } });
-			expect(ok.base.auditConfig).toEqual({ ignoreGhsas: ["GHSA-x"] });
+		}),
+	);
+
+	it.effect("refuses an auditConfig the kit would convert only in part, naming auditConfig", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				freeze({ ...base, auditConfig: { ignoreGhsas: ["GHSA-a"], ignoreCves: ["CVE-1"] } } as never),
+			);
+			expect(error.message).toContain("Invalid auditConfig");
+			expect(error.message).toContain("audit.ignore");
+		}),
+	);
+
+	it.effect("names the deprecated setting an invalid converted value was written as", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(freeze({ ...base, auditLevel: "bad" } as never));
+			expect(error.message).toContain("Invalid audit");
+			expect(error.message).toContain("auditLevel");
+			const update = yield* Effect.flip(freeze({ ...base, updateConfig: { nope: 1 } } as never));
+			expect(update.message).toContain("updateConfig");
+		}),
+	);
+
+	it.effect("keeps the updateConfig hint for a value the kit refuses to convert", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(freeze({ ...base, updateConfig: "bad" } as never));
+			expect(error.message).toContain("Invalid updateConfig");
+			expect(error.message).toContain("write update");
+		}),
+	);
+
+	it.effect("stores a deprecated spelling under its successor and returns a warning", () =>
+		Effect.gen(function* () {
+			const out = yield* freeze({
+				...base,
+				auditLevel: "high",
+				auditConfig: { ignoreGhsas: ["GHSA-x"] },
+				updateConfig: { value: { ignoreDependencies: ["typescript"] }, enforcement: "warn" },
+			});
+			expect(out.base.audit).toEqual({ level: "high", ignore: ["GHSA-x"] });
+			expect(out.base.update).toEqual({ ignoreDeps: ["typescript"] });
+			expect(out.manifest.update).toEqual({ strategy: "sectionMerge", enforcement: "warn" });
+			for (const old of ["auditLevel", "auditConfig", "updateConfig"]) {
+				expect(out.base).not.toHaveProperty(old);
+				expect(out.manifest).not.toHaveProperty(old);
+			}
+			expect(out.warnings).toHaveLength(3);
+		}),
+	);
+
+	it.effect("refuses a deprecated spelling beside its successor", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(freeze({ ...base, auditLevel: "high", audit: { level: "low" } }));
+			expect(error.message).toMatch(/auditLevel.*audit\.level/);
 		}),
 	);
 
@@ -480,7 +579,53 @@ describe("freeze on pnpm 12's second forms", () => {
 		Effect.gen(function* () {
 			const { base, manifest } = yield* freeze(cfg({ overrides: { rules: { a: "1" }, unused: "ignore" } }));
 			expect(base.warnUnusedOverrides).toBe(false);
-			expect(manifest.warnUnusedOverrides).toEqual({ strategy: "scalar", enforcement: "absent" });
+			expect(manifest.warnUnusedOverrides).toEqual({
+				strategy: "scalar",
+				enforcement: "absent",
+				options: {
+					prefilled: [true],
+					declaredAs: ["warnUnusedOverrides", "overrides.unused"],
+					declaredSources: ["global", "env"],
+				},
+			});
+		}),
+	);
+
+	it.effect("gives a setting whose default pnpm computes no options", () =>
+		Effect.gen(function* () {
+			const { manifest } = yield* freeze(cfg({ networkConcurrency: 2 }));
+			expect(manifest.networkConcurrency).toEqual({ strategy: "scalar", enforcement: "absent" });
+		}),
+	);
+
+	it.effect("records every spelling that declares a pre-filled setting", () =>
+		Effect.gen(function* () {
+			const { manifest } = yield* freeze(
+				cfg({
+					allowUnusedPatches: true,
+					catalogMode: "strict",
+					catalogPrune: true,
+					sideEffectsCache: false,
+				}),
+			);
+			const spellings = (field: string) => manifest[field]?.options?.declaredAs;
+			expect(spellings("allowUnusedPatches")).toEqual(["allowUnusedPatches", "patchedDependencies.unused"]);
+			expect(spellings("catalogMode")).toEqual(["catalogMode", "catalog.mode"]);
+			expect(spellings("catalogPrune")).toEqual(["catalogPrune", "catalog.unused", "cleanupUnusedCatalogs"]);
+			expect(spellings("sideEffectsCache")).toEqual(["sideEffectsCache", "sideEffectsCacheReadonly"]);
+		}),
+	);
+
+	it.effect("counts a derived key path as declaring a setting, and a derived setting name as not", () =>
+		Effect.gen(function* () {
+			const { manifest } = yield* freeze(
+				cfg({ hoistPattern: ["a"], publicHoistPattern: ["b"], catalogMode: "strict" }),
+			);
+			const spellings = (field: string) => manifest[field]?.options?.declaredAs;
+			// `nodeLinker` and `hoist` change what a hook receives for these, but a consumer's own do not declare them.
+			expect(spellings("hoistPattern")).toEqual(["hoistPattern"]);
+			expect(spellings("publicHoistPattern")).toEqual(["publicHoistPattern"]);
+			expect(spellings("catalogMode")).toContain("catalog.mode");
 		}),
 	);
 
@@ -743,7 +888,7 @@ describe("freeze and the orphan rule", () => {
 				},
 				sync: { catalogs: [{ catalog: "default", members: { scope: "@x/*" } }] },
 			});
-			expect(hosted.base.overrides).toEqual({ "@x/*>effect": "4.1.7" });
+			expect(hosted.base.overrides).toEqual({ "@x/*>effect:prod": "4.1.7" });
 			expect(catalogsOf(hosted.base).default).toEqual({ "@x/a": "^1.0.0", effect: "4.1.7" });
 		}),
 	);
@@ -869,6 +1014,84 @@ describe("freeze and a catalog entry naming the plugin itself", () => {
 				catalogs: { kit: { packages: { "@acme/cfg-helpers": "^1.0.0" } } },
 			});
 			expect(catalogsOf(base).kit).toEqual({ "@acme/cfg-helpers": "^1.0.0" });
+		}),
+	);
+});
+
+describe("freeze and the patch shapes it cannot merge", () => {
+	const cfg = (extra: Record<string, unknown>) => ({ name: "@test/cfg", catalogs: {}, ...extra }) as never;
+	const MESSAGE =
+		"`patchedDependencies` must map each package to a patch path; sections and per-patch options are not supported";
+
+	const refused: ReadonlyArray<readonly [string, unknown]> = [
+		["a rules section", { rules: { "a@1.0.0": "p.patch" } }],
+		["a rules section with a policy", { rules: { "a@1.0.0": "p.patch" }, unused: "warn" }],
+		["a section holding only a policy", { unused: "ignore" }],
+		["a per-patch object", { "a@1.0.0": { path: "p.patch" } }],
+		["a per-patch object with options", { "a@1.0.0": { path: "p.patch", unused: "warn", fixes: ["x"] } }],
+		["a per-patch object beside a path", { "a@1.0.0": "p.patch", "b@1.0.0": { path: "q.patch" } }],
+	];
+
+	for (const [label, value] of refused) {
+		it.effect(`refuses ${label}`, () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(freeze(cfg({ patchedDependencies: value })));
+				expect(error._tag).toBe("ConfigError");
+				expect(error.message).toBe(MESSAGE);
+			}),
+		);
+
+		it.effect(`refuses ${label} wrapped with an enforcement`, () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(freeze(cfg({ patchedDependencies: { value, enforcement: "enforce" } })));
+				expect(error.message).toBe(MESSAGE);
+			}),
+		);
+
+		it.effect(`refuses ${label} in local.patchedDependencies`, () =>
+			Effect.gen(function* () {
+				const bare = yield* Effect.flip(freeze(cfg({ local: { patchedDependencies: value } })));
+				expect(bare.message).toBe(MESSAGE);
+				const directive = yield* Effect.flip(
+					freeze(cfg({ local: { patchedDependencies: { strategy: "merge", value } } })),
+				);
+				expect(directive.message).toBe(MESSAGE);
+			}),
+		);
+	}
+
+	it.effect("refuses a wrapped local.patchedDependencies, which the merge does not unwrap", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				freeze(
+					cfg({
+						local: { patchedDependencies: { value: { "l@1.0.0": "l.patch" }, enforcement: "warn" } },
+					}),
+				),
+			);
+			expect(error.message).toBe(MESSAGE);
+		}),
+	);
+
+	it.effect("accepts a flat map, wrapped or not", () =>
+		Effect.gen(function* () {
+			const flat = { "a@1.0.0": "p.patch" };
+			const bare = yield* freeze(cfg({ patchedDependencies: flat }));
+			expect(bare.base.patchedDependencies).toEqual(flat);
+			const wrapped = yield* freeze(cfg({ patchedDependencies: { value: flat, enforcement: "enforce" } }));
+			expect(wrapped.base.patchedDependencies).toEqual(flat);
+			const local = yield* freeze(
+				cfg({ local: { patchedDependencies: { strategy: "merge", value: { "b@1.0.0": "q.patch" } } } }),
+			);
+			expect(local.base.patchedDependencies).toBeUndefined();
+		}),
+	);
+
+	it.effect("keeps a plain map that names a package `rules` or `unused` a map", () =>
+		Effect.gen(function* () {
+			const map = { rules: "rules.patch", unused: "unused.patch" };
+			const { base } = yield* freeze(cfg({ patchedDependencies: map }));
+			expect(base.patchedDependencies).toEqual(map);
 		}),
 	);
 });

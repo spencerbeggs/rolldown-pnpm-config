@@ -76,16 +76,39 @@ export type Strategy = (
 export type Enforcement = "absent" | "warn" | "error";
 
 /**
+ * A manifest entry's options: what the runtime needs to tell pnpm's own
+ * pre-filled default from a value the consumer declared, plus any
+ * strategy-specific option (e.g. a refine table).
+ *
+ * @remarks
+ * pnpm fills a hook's input with its defaults, so an incoming value alone does
+ * not say who chose it. With `prefilled` set, an incoming value that is only
+ * that default, and that no source declares, gives way to the managed one.
+ *
+ * @public
+ */
+export interface ManifestOptions {
+	/** The fixed defaults pnpm may pre-fill. */
+	readonly prefilled?: readonly unknown[];
+	/** Every spelling that declares the setting: a top-level key, or a section sub-key such as `overrides.unused`. */
+	readonly declaredAs?: readonly string[];
+	/** Where pnpm reads the setting besides `pnpm-workspace.yaml`, which always counts. */
+	readonly declaredSources?: readonly ("global" | "env")[];
+	/** The `overrides` keys a catalog family generated; they give way to a consumer's key for the same edge. */
+	readonly generated?: readonly string[];
+	readonly [option: string]: unknown;
+}
+
+/**
  * One field's manifest entry: which strategy merges it, how it is enforced, and
- * any strategy-specific options (e.g. a refine table). Part of the public
- * `createHooks` contract.
+ * its {@link ManifestOptions}. Part of the public `createHooks` contract.
  *
  * @public
  */
 export interface ManifestEntry {
 	readonly strategy: string;
 	readonly enforcement: Enforcement;
-	readonly options?: Record<string, unknown>;
+	readonly options?: ManifestOptions;
 }
 
 /**

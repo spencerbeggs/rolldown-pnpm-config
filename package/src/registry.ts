@@ -1,6 +1,7 @@
-import type { PnpmSettingName } from "@effected/pnpm/settings";
+import type { PnpmSetting, PnpmSettingName } from "@effected/pnpm/settings";
 import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
 import type { Schema } from "effect";
+import { Array as Arr } from "effect";
 import type { Enforcement } from "./runtime/types.js";
 
 /**
@@ -172,3 +173,53 @@ export const FIELD_SCHEMAS: Readonly<Record<ManagedField, Schema.Codec<unknown, 
 export const WORKSPACE_FIELDS: ReadonlySet<string> = new Set(
 	MANAGED_FIELDS.filter(PnpmSettingsCatalog.isWorkspaceFileSetting),
 );
+
+/** A setting's catalog entry on each major that has one, pnpm 12 first. */
+function entriesOf(field: PnpmSettingName): ReadonlyArray<PnpmSetting<unknown>> {
+	const { 12: pnpm12, 13: pnpm13 } = PnpmSettingsCatalog.byMajor;
+	const later = (pnpm13 as Readonly<Record<string, PnpmSetting<unknown> | undefined>>)[field];
+	return later === undefined ? [pnpm12[field]] : [pnpm12[field], later];
+}
+
+/**
+ * What pnpm puts in a hook's input for a setting nothing sets: the distinct
+ * fixed defaults of both majors. `undefined` when the key is simply absent, or
+ * when either major computes the default: no value then tells a default from a
+ * command-line flag, which a hook cannot see.
+ *
+ * @internal
+ */
+export function prefilledOf(field: ManagedField): readonly unknown[] | undefined {
+	const unset = entriesOf(field).map((entry) => entry.hook.unset);
+	if (unset.some(({ kind }) => kind === "computed")) return undefined;
+	const fixed = Arr.dedupe(unset.flatMap((u) => (u.kind === "fixed" ? [u.value] : [])));
+	return fixed.length > 0 ? fixed : undefined;
+}
+
+/**
+ * The key paths, on either major, that the kit names in a setting's
+ * `hook.unset.derivedFrom`: the one key of a setting that has the effect, such
+ * as `patchedDependencies.unused`. A plain setting name there is left out: a
+ * consumer's `nodeLinker` changes what a hook receives for `hoistPattern`, but
+ * does not declare it.
+ *
+ * @internal
+ */
+export function derivedPathsOf(field: ManagedField): ReadonlyArray<string> {
+	return Arr.dedupe(
+		entriesOf(field)
+			.flatMap((entry) => entry.hook.unset.derivedFrom)
+			.filter((item) => item.includes(".")),
+	);
+}
+
+/**
+ * The sources besides `pnpm-workspace.yaml` that the runtime can check and
+ * where either major reads the setting.
+ *
+ * @internal
+ */
+export function declaredSourcesOf(field: ManagedField): ReadonlyArray<"global" | "env"> {
+	const locations = entriesOf(field).flatMap((entry) => entry.locations);
+	return (["global", "env"] as const).filter((source) => locations.includes(source));
+}

@@ -1,12 +1,16 @@
 import { Fmt } from "@effected/cli-kit";
 import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
-import { Data, Effect, String as EffectString, Predicate, Schema } from "effect";
+import { Data, Effect, String as EffectString, Option, Predicate, Schema } from "effect";
 import type { CatalogDeclaration } from "../catalogs.js";
 import { normalizeCatalogs, sourceOf } from "../catalogs.js";
 import type { PluginConfig } from "../define-plugin.js";
-import { FIELD_REGISTRY, FIELD_SCHEMAS } from "../registry.js";
-import type { Base, Enforcement, Manifest } from "../runtime/types.js";
+import { isLocalDirective } from "../local-directive.js";
+import { patchShapeError } from "../patches/shape.js";
+import type { ManagedField } from "../registry.js";
+import { FIELD_REGISTRY, FIELD_SCHEMAS, declaredSourcesOf, derivedPathsOf, prefilledOf } from "../registry.js";
+import type { Base, Enforcement, Manifest, ManifestOptions } from "../runtime/types.js";
 import { resolvePeerDependencyRules } from "./allowed-versions.js";
+import { deprecationWarnings, modernize, sameSuccessorOf } from "./deprecations.js";
 import { contradictingOverride, mergeOverrides, resolveFamilies } from "./families.js";
 import { desugarSecondForms, isWrappedField } from "./second-forms.js";
 import { syncedCatalogNames } from "./synced-catalogs.js";
@@ -38,13 +42,19 @@ function validateField(
 	field: string,
 	schema: Schema.Codec<unknown, unknown>,
 	value: unknown,
+	convertedFrom: ReadonlyArray<string> = [],
 ): Effect.Effect<unknown, ConfigError> {
 	return Schema.decodeUnknownEffect(schema)(value, { onExcessProperty: "error", errors: "all" }).pipe(
 		Effect.flatMap((decoded) => Schema.encodeUnknownEffect(schema)(decoded)),
 		Effect.mapError((error) => {
 			const hint = SUCCESSOR_HINTS[field];
+			// A converted value fails under the successor's name; say which setting the author wrote.
+			const from =
+				convertedFrom.length === 0
+					? ""
+					: ` (converted from deprecated ${convertedFrom.map((name) => `\`${name}\``).join(" and ")})`;
 			return new ConfigError({
-				message: `Invalid ${field}: ${Fmt.describe(error)}${hint === undefined ? "" : ` (${hint})`}`,
+				message: `Invalid ${field}${from}: ${Fmt.describe(error)}${hint === undefined ? "" : ` (${hint})`}`,
 			});
 		}),
 	);
@@ -208,6 +218,18 @@ function selfCataloguedEntry(catalogs: Record<string, CatalogDeclaration>, name:
 	return undefined;
 }
 
+/**
+ * `local.patchedDependencies` as the map the merge reads: a `{ value, strategy }`
+ * directive is read by its `value`, as the merge does. Any other wrapper (a
+ * `{ value, enforcement }`) is not unwrapped there, so it stays whole and the
+ * shape check refuses it.
+ */
+function localPatchesOf(local: unknown): unknown {
+	if (!Predicate.isObject(local)) return undefined;
+	const patches = (local as Record<string, unknown>).patchedDependencies;
+	return isLocalDirective(patches) ? (patches as { value?: unknown }).value : patches;
+}
+
 function normalizeField(input: unknown): FieldDecl {
 	if (isWrappedField(input)) {
 		const o = input as { value: unknown; enforcement?: Enforcement; excludeByRepo?: unknown };
@@ -221,6 +243,45 @@ function normalizeField(input: unknown): FieldDecl {
 }
 
 /**
+ * Every spelling a consumer can declare `field` with: its own name, the one
+ * key of another setting the kit says changes what pnpm hands a hook
+ * (`patchedDependencies.unused` for `allowUnusedPatches`, `catalog.mode` for
+ * `catalogMode`), the successor pnpm gave it, and each deprecated setting pnpm
+ * replaced with the field, with a sub-key of it, or with that same sub-key
+ * (`cleanupUnusedCatalogs` and `catalogPrune` are both now `catalog.unused`).
+ */
+function spellingsOf(field: ManagedField): ReadonlyArray<string> {
+	const own = sameSuccessorOf(field);
+	const spellings = new Set([field, ...derivedPathsOf(field), own].filter((path) => path !== undefined));
+	const deprecated = Object.values(PnpmSettingsCatalog.entries).flatMap(({ name, deprecation }) => {
+		const successor = Option.getOrUndefined(Option.flatMap(deprecation, (d) => d.successor));
+		return successor !== undefined && (spellings.has(successor) || successor.startsWith(`${field}.`)) ? [name] : [];
+	});
+	return [...new Set([...spellings, ...deprecated])];
+}
+
+/**
+ * The manifest options that let the runtime tell pnpm's pre-filled default from
+ * a consumer's own value; empty for a setting pnpm does not pre-fill.
+ */
+function prefilledOptions(field: ManagedField): ManifestOptions {
+	const prefilled = prefilledOf(field);
+	if (prefilled === undefined) return {};
+	return { prefilled, declaredAs: spellingsOf(field), declaredSources: declaredSourcesOf(field) };
+}
+
+/**
+ * The manifest option naming the `overrides` keys a family generated: those of
+ * the merged map the author did not write. The runtime and `export` let a
+ * consumer's key for the same edge replace them.
+ */
+function generatedOptions(merged: unknown, authored: unknown): ManifestOptions {
+	if (!Predicate.isObject(merged) || !Predicate.isObject(authored)) return {};
+	const generated = Object.keys(merged).filter((key) => !Object.hasOwn(authored, key));
+	return generated.length > 0 ? { generated } : {};
+}
+
+/**
  * Validate + freeze the plugin config into base data + a strategy manifest. The
  * only place Effect runs; invoked once at build time inside the plugin.
  *
@@ -228,15 +289,28 @@ function normalizeField(input: unknown): FieldDecl {
  */
 export function freeze(
 	authored: PluginConfig,
-): Effect.Effect<{ base: Base; manifest: Manifest; name: string }, ConfigError> {
+): Effect.Effect<{ base: Base; manifest: Manifest; name: string; warnings: readonly string[] }, ConfigError> {
 	return Effect.gen(function* () {
 		// pnpm 12's nested `overrides` and `catalog` forms are rewritten into the flat
 		// settings first, so every later read sees one shape.
-		const config = yield* Effect.try({
-			try: () =>
-				desugarSecondForms(authored as unknown as Record<string, unknown>, "config") as unknown as PluginConfig,
+		const desugared = yield* Effect.try({
+			try: () => desugarSecondForms(authored as unknown as Record<string, unknown>, "config"),
 			catch: (error) => new ConfigError({ message: Fmt.describe(error) }),
 		});
+		// Then a deprecated spelling pnpm 13 does not read is stored under its
+		// successor, so the hook delivers the form both majors read.
+		const modern = yield* Effect.try({
+			try: () => modernize(desugared),
+			catch: (error) => new ConfigError({ message: Fmt.describe(error) }),
+		});
+		const config = modern.config as unknown as PluginConfig;
+		const { origins } = modern;
+		// What was converted, then what stays: judged from the config as authored,
+		// so a nested form pnpm 12 does not deprecate never warns.
+		const warnings = [
+			...modern.warnings,
+			...deprecationWarnings(authored as unknown as Record<string, unknown>, modern.config),
+		];
 		// The directive's catalog-wide pins are gone: a family with owners scopes
 		// them, and a plain override still writes anything else.
 		if (Object.hasOwn(config, "overridesFromCatalogs")) {
@@ -311,6 +385,11 @@ export function freeze(
 			}
 		}
 		const directiveError = (error: unknown) => new ConfigError({ message: Fmt.describe(error) });
+		// `local` merges patches into the file as the flat map this plugin writes,
+		// so it holds to the same shape as the field itself.
+		const localPatches = localPatchesOf(declared.local);
+		const localShape = localPatches === undefined ? undefined : patchShapeError(localPatches);
+		if (localShape !== undefined) return yield* Effect.fail(new ConfigError({ message: localShape }));
 		for (const [field, reg] of Object.entries(FIELD_REGISTRY)) {
 			if (field === "catalogs" || field === "catalog") continue;
 			let raw = (config as unknown as Record<string, unknown>)[field];
@@ -319,6 +398,10 @@ export function freeze(
 			if (raw === undefined && field === "overrides" && hasGenerated) raw = {};
 			if (raw === undefined) continue;
 			const decl = normalizeField(raw);
+			// pnpm 12 reads `{ rules, unused }` and `{ path, unused, fixes }` too, but
+			// the merge here is by package, to a path: refuse what it would corrupt.
+			const shape = field === "patchedDependencies" ? patchShapeError(decl.value) : undefined;
+			if (shape !== undefined) return yield* Effect.fail(new ConfigError({ message: shape }));
 			const schema = FIELD_SCHEMAS[field as keyof typeof FIELD_SCHEMAS];
 			// Two fields carry entries derived from the catalogs:
 			// `peerDependencyRules.allowedVersionsFromCatalogs` folds into
@@ -336,15 +419,20 @@ export function freeze(
 					: field === "overrides" && hasGenerated && Predicate.isObject(decl.value) && !Array.isArray(decl.value)
 						? mergeOverrides(decl.value as Record<string, string>, generated)
 						: decl.value;
-			base[field] = yield* validateField(field, schema, value);
+			base[field] = yield* validateField(field, schema, value, origins[field]);
+			const manifestOptions = {
+				...decl.options,
+				...prefilledOptions(field as ManagedField),
+				...(field === "overrides" && hasGenerated ? generatedOptions(value, decl.value) : {}),
+			};
 			manifest[field] = {
 				strategy: reg.strategy,
 				enforcement: decl.enforcement ?? reg.enforcement,
-				...(decl.options ? { options: decl.options } : {}),
+				...(Object.keys(manifestOptions).length > 0 ? { options: manifestOptions } : {}),
 			};
 		}
 		// `base.catalogs` is unconditionally decoded above; a missing/invalid
 		// catalogs map already fails as `Invalid catalogs: …`, so no further guard.
-		return { base, manifest, name: config.name };
+		return { base, manifest, name: config.name, warnings };
 	});
 }

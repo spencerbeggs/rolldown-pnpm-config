@@ -198,7 +198,11 @@ export interface PluginConfig {
 	readonly minimumReleaseAgeExclude?: FieldInput<PnpmSettingType<"minimumReleaseAgeExclude">>;
 	/** Architectures to install optional dependencies for, by axis (`os`, `cpu`, `libc`). */
 	readonly supportedArchitectures?: FieldInput<PnpmSettingType<"supportedArchitectures">>;
-	/** The GitHub advisory IDs `pnpm audit` ignores (`{ ignoreGhsas }`), the only key pnpm 12 reads. */
+	/**
+	 * The GitHub advisory IDs `pnpm audit` ignores (`{ ignoreGhsas }`), the only key pnpm 12 reads.
+	 *
+	 * @deprecated Use `audit`; the build converts it and warns.
+	 */
 	readonly auditConfig?: FieldInput<PnpmSettingType<"auditConfig">>;
 	/**
 	 * The `pnpm audit` section: the minimum `level` to report, the advisories to
@@ -215,9 +219,17 @@ export interface PluginConfig {
 	 * merge in beneath these, and an authored selector wins on a clash.
 	 */
 	readonly overrides?: FieldInput<PnpmSettingType<"overrides">>;
-	/** Whether pnpm warns about overrides no dependency matches; also written as `overrides.unused`. */
+	/**
+	 * Whether pnpm warns about overrides no dependency matches; also written as `overrides.unused`.
+	 *
+	 * @deprecated Use the nested `overrides` form, `{ rules, unused }`; the build warns.
+	 */
 	readonly warnUnusedOverrides?: FieldInput<PnpmSettingType<"warnUnusedOverrides">>;
-	/** Peer dependency rules: allowed versions plus ignore/allow-any lists. */
+	/**
+	 * Peer dependency rules: allowed versions plus ignore/allow-any lists.
+	 *
+	 * @deprecated Use `overrides` entries with `:peer`, which behave differently; it is kept as authored and the build warns.
+	 */
 	readonly peerDependencyRules?: FieldInput<{
 		readonly allowedVersions?: Record<string, string>;
 		readonly ignoreMissing?: string[];
@@ -237,9 +249,17 @@ export interface PluginConfig {
 	readonly minimumReleaseAge?: FieldInput<PnpmSettingType<"minimumReleaseAge">>;
 	/** Packages whose build scripts are explicitly allowed to run. */
 	readonly allowBuilds?: FieldInput<PnpmSettingType<"allowBuilds">>;
-	/** Optional dependencies excluded from installation entirely. */
+	/**
+	 * Optional dependencies excluded from installation entirely.
+	 *
+	 * @deprecated Use `overrides` entries with `:optional`; it is kept as authored and the build warns.
+	 */
 	readonly ignoredOptionalDependencies?: FieldInput<PnpmSettingType<"ignoredOptionalDependencies">>;
-	/** Per-dependency update behavior: which packages to ignore during updates. */
+	/**
+	 * Per-dependency update behavior: which packages to ignore during updates.
+	 *
+	 * @deprecated Use `update`; the build converts it and warns.
+	 */
 	readonly updateConfig?: FieldInput<PnpmSettingType<"updateConfig">>;
 	/**
 	 * The `pnpm update` section: the dependency patterns it skips (`ignoreDeps`),
@@ -318,9 +338,17 @@ export interface PluginConfig {
 	readonly sharedWorkspaceLockfile?: FieldInput<PnpmSettingType<"sharedWorkspaceLockfile">>;
 	/** Whether missing peer dependencies are installed automatically. */
 	readonly autoInstallPeers?: FieldInput<PnpmSettingType<"autoInstallPeers">>;
-	/** Whether packages with peer dependencies are deduplicated after peers are resolved. */
+	/**
+	 * Whether packages with peer dependencies are deduplicated after peers are resolved.
+	 *
+	 * @deprecated pnpm 13 does not read it; it is kept as authored and the build warns.
+	 */
 	readonly dedupePeerDependents?: FieldInput<PnpmSettingType<"dedupePeerDependents">>;
-	/** Whether peer dependencies are deduplicated during resolution. */
+	/**
+	 * Whether peer dependencies are deduplicated during resolution.
+	 *
+	 * @deprecated pnpm 13 does not read it; it is kept as authored and the build warns.
+	 */
 	readonly dedupePeers?: FieldInput<PnpmSettingType<"dedupePeers">>;
 	/** If true, commands fail when there are missing or invalid peer dependencies. */
 	readonly strictPeerDependencies?: FieldInput<PnpmSettingType<"strictPeerDependencies">>;
@@ -334,7 +362,11 @@ export interface PluginConfig {
 	readonly childConcurrency?: FieldInput<PnpmSettingType<"childConcurrency">>;
 	/** Whether install-script results are cached: a boolean, or `{ read, write, remote, exclude }`. */
 	readonly sideEffectsCache?: FieldInput<PnpmSettingType<"sideEffectsCache">>;
-	/** Whether the side effects cache is used but never updated. */
+	/**
+	 * Whether the side effects cache is used but never updated.
+	 *
+	 * @deprecated Use `sideEffectsCache`; the build converts it and warns.
+	 */
 	readonly sideEffectsCacheReadonly?: FieldInput<PnpmSettingType<"sideEffectsCacheReadonly">>;
 	/** Options passed to Node.js via NODE_OPTIONS when running scripts. */
 	readonly nodeOptions?: FieldInput<PnpmSettingType<"nodeOptions">>;
@@ -377,11 +409,19 @@ export interface PluginConfig {
 	readonly nodeDownloadMirrors?: FieldInput<PnpmSettingType<"nodeDownloadMirrors">>;
 	/** Controls how dependencies are resolved against entries defined in the catalogs field. */
 	readonly catalogMode?: FieldInput<PnpmSettingType<"catalogMode">>;
-	/** Whether pnpm prunes catalog entries no project uses; also written as `catalog.unused`. */
+	/**
+	 * Whether pnpm prunes catalog entries no project uses; also written as `catalog.unused`.
+	 *
+	 * @deprecated Use the nested `catalog` form, `{ entries, unused }`; the build warns.
+	 */
 	readonly catalogPrune?: FieldInput<PnpmSettingType<"catalogPrune">>;
 	/** The catalog a newly saved dependency goes into; also written as `catalog.defaultSaveTarget`. */
 	readonly saveCatalogName?: FieldInput<PnpmSettingType<"saveCatalogName">>;
-	/** Whether pnpm removes catalog entries that are not used by any project in the workspace. */
+	/**
+	 * Whether pnpm removes catalog entries that are not used by any project in the workspace.
+	 *
+	 * @deprecated Use the nested `catalog` form, `{ entries, unused }`; the build warns.
+	 */
 	readonly cleanupUnusedCatalogs?: FieldInput<PnpmSettingType<"cleanupUnusedCatalogs">>;
 	/** Whether workspace packages are linked from the workspace, not downloaded from the registry. */
 	readonly linkWorkspacePackages?: FieldInput<PnpmSettingType<"linkWorkspacePackages">>;
@@ -397,7 +437,11 @@ export interface PluginConfig {
 	readonly disallowWorkspaceCycles?: FieldInput<PnpmSettingType<"disallowWorkspaceCycles">>;
 	/** Number of projects built in parallel when running commands recursively. */
 	readonly workspaceConcurrency?: FieldInput<PnpmSettingType<"workspaceConcurrency">>;
-	/** Minimum severity level for audit reports (low, moderate, high, critical). */
+	/**
+	 * Minimum severity level for audit reports (low, moderate, high, critical).
+	 *
+	 * @deprecated Use `audit`; the build converts it and warns.
+	 */
 	readonly auditLevel?: FieldInput<PnpmSettingType<"auditLevel">>;
 	/** Algorithm used to resolve dependencies from the registry. */
 	readonly resolutionMode?: FieldInput<PnpmSettingType<"resolutionMode">>;

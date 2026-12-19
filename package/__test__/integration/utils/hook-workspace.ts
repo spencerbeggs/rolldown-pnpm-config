@@ -13,15 +13,26 @@ const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const builtRuntime = join(pkgRoot, "dist", "prod", "npm", "pkg", "runtime.js");
 
 /** Write a `file:` package (a folder with a package.json) under `root`. */
-export function writeLocalPackage(root: string, dir: string, name: string, version: string): void {
+export function writeLocalPackage(
+	root: string,
+	dir: string,
+	name: string,
+	version: string,
+	dependencies: Record<string, string> = {},
+): void {
 	mkdirSync(join(root, dir), { recursive: true });
-	writeFileSync(join(root, dir, "package.json"), JSON.stringify({ name, version }));
+	writeFileSync(join(root, dir, "package.json"), JSON.stringify({ name, version, dependencies }));
 }
 
 export interface HookWorkspace {
 	readonly root: string;
 	readonly lockfile: () => string;
 	readonly install: () => { status: number | null; output: string };
+}
+
+/** This process's environment without `pnpm_config_*`, so a developer's own settings cannot reach the install. */
+function envWithoutPnpmConfig(): NodeJS.ProcessEnv {
+	return Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^pnpm_config_/i.test(name)));
 }
 
 /**
@@ -60,7 +71,7 @@ export async function createHookWorkspace(
 			const r = spawnSync("pnpm", ["install", "--lockfile-only", "--ignore-scripts"], {
 				cwd: root,
 				encoding: "utf8",
-				env: { ...process.env, NODE_OPTIONS: "", CI: "true" },
+				env: { ...envWithoutPnpmConfig(), NODE_OPTIONS: "", CI: "true" },
 			});
 			return { status: r.status, output: `${r.stdout}${r.stderr}` };
 		},

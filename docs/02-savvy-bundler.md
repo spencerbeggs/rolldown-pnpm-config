@@ -71,6 +71,6 @@ Both files share the same bundled runtime; only the module format differs.
 
 ## Why two files
 
-The `.mjs` output is the one pnpm 11 loads. The `.cjs` alongside it is a Turborepo fallback — some Turbo resolution paths reach for the `.cjs` extension, and shipping both keeps those cases working. If you are not running under Turborepo you can drop the `pnpmfile.cjs` entry from `looseFiles` and emit only the `.mjs`.
+The `.mjs` output is the one pnpm 12 loads. The `.cjs` alongside it is a Turborepo fallback — some Turbo resolution paths reach for the `.cjs` extension, and shipping both keeps those cases working. If you are not running under Turborepo you can drop the `pnpmfile.cjs` entry from `looseFiles` and emit only the `.mjs`.
 
 Once built, the consuming repo wires the pnpmfile in the same way as the vanilla path. See [how pnpm consumes the output](./01-getting-started.md#how-pnpm-consumes-the-output).

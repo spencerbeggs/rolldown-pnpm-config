@@ -7,7 +7,7 @@ resource: ../../package/src/patches
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-11-13T04:57:23Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: discover-ts
     resource: ../../package/src/patches/discover.ts
@@ -15,11 +15,13 @@ sources:
     resource: ../../package/src/patches/paths.ts
   - id: define-plugin-ts
     resource: ../../package/src/define-plugin.ts
+  - id: shape-ts
+    resource: ../../package/src/patches/shape.ts
   - id: maps-ts
     resource: ../../package/src/runtime/strategies/maps.ts
 x-okfit-integrity:
   generated:
-    body: b933e6542690b365
+    body: b2a58eeab31b9236
 ---
 
 # patch distribution
@@ -70,6 +72,18 @@ No new top-level `PluginConfig` field is introduced; the existing
   fallback path in `distributedRel`, `paths.ts:16-28`); see
   [../limitations/local-patches-dir-outside-public.md](../limitations/local-patches-dir-outside-public.md).
 
+## Accepted shapes
+
+In the plugin config and in `local`, `patchedDependencies` maps a package to a
+patch path. A `{ rules, unused }` section and a per-patch object
+(`{ path, unused, fixes }`) fail the build.[^shape-ts]
+
+`export` accepts both in `pnpm-workspace.yaml` and keeps the file's form: a
+section stays a section and gains the plugin's patches under `rules`, a flat
+map stays flat, and an entry given as an object keeps its other keys when its
+path changes. A file that holds package entries beside `rules` or `unused`,
+which pnpm refuses, fails the export.[^shape-ts]
+
 ## Local-vs-distributed reconciliation
 
 At install time, a field whose descriptor uses the `mapChildWins`
@@ -81,3 +95,4 @@ a distributed one for the same key.
 
 [^discover-ts]: discover-ts
 [^paths-ts]: paths-ts
+[^shape-ts]: shape-ts

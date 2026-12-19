@@ -6,9 +6,10 @@ import { buildDiff } from "./diff/build.js";
 import { renderExportDiff } from "./diff/render.js";
 import type { DiffMeta } from "./diff/types.js";
 import { effectiveManaged, vanillaManaged } from "./effective.js";
-import { respellForFile } from "./respell.js";
+import { composeFile, localDiffKeys, modernizeParsed, writtenKeys } from "./modernize-file.js";
+import { flattenFilePatches, foldFilePatches } from "./patch-view.js";
 import { renderSimulated } from "./simulated-view.js";
-import { overlayWorkspace } from "./workspace-overlay.js";
+import type { TargetPnpm } from "./target-pnpm.js";
 
 /** The three preview views, each a `Lines` block. @internal */
 export interface PreviewViews {
@@ -31,15 +32,19 @@ export function buildPreviewViews(input: {
 	parsed: Record<string, unknown>;
 	manifest: Manifest;
 	rootName: string | undefined;
+	/** The pnpm the repository pins. */
+	target: TargetPnpm;
 }): PreviewViews {
 	const meta: DiffMeta = {
-		localKeys: new Set(Object.keys(input.local ?? {}).filter((k) => WORKSPACE_FIELDS.has(k))),
+		localKeys: localDiffKeys(input.local),
 		managedKeys: WORKSPACE_FIELDS,
 	};
-	const effective = effectiveManaged(input.managed, input.local, input.parsed, input.manifest, input.rootName);
-	// The default catalog and the nested forms go back in the file's own spelling.
-	const { effective: spelled, parsed: fileBase } = respellForFile(effective, input.parsed);
-	const merged = overlayWorkspace(spelled, fileBase);
+	const written = writtenKeys(input.managed, input.local);
+	const file = modernizeParsed(input.parsed, written);
+	const { view } = flattenFilePatches(file);
+	const effective = effectiveManaged(input.managed, input.local, view, input.manifest, input.rootName);
+	foldFilePatches(effective, file);
+	const merged = composeFile(effective, file, written, input.target);
 	const vanilla = vanillaManaged(input.managed, input.manifest, input.rootName);
 
 	const before = PnpmWorkspaceFile.canonicalize(input.parsed) as Record<string, unknown>;
