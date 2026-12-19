@@ -20,12 +20,11 @@ import { renderExportDiff } from "../diff/render.js";
 import type { DiffNode } from "../diff/types.js";
 import { effectiveManaged } from "../effective.js";
 import { loadConfigAndWorkspace } from "../load-config.js";
+import { composeFile, localDiffKeys, modernizeParsed, writtenKeys } from "../modernize-file.js";
 import { legend } from "../render/legend.js";
 import { printView } from "../render/print.js";
 import { failureDoc } from "../render/report.js";
-import { respellForFile } from "../respell.js";
 import { findConfigFiles, pickConfigCandidate } from "../select-file.js";
-import { overlayWorkspace } from "../workspace-overlay.js";
 
 /**
  * Typed failure raised when the export run cannot complete.
@@ -42,7 +41,8 @@ export class ExportError extends Data.TaggedError("ExportError")<{ readonly mess
 /**
  * Export core: freeze the plugin config first, then apply excludeByRepo and
  * local directives via the effective pipeline, overlay onto the existing
- * pnpm-workspace.yaml (or create fresh), and write the result. In preview
+ * pnpm-workspace.yaml (or create fresh), and write the result in the spelling
+ * the repository's pinned pnpm reads. In preview
  * mode nothing is written.
  *
  * @internal
@@ -65,7 +65,7 @@ export function runExport(opts: {
 	FileSystem.FileSystem | Path.Path
 > {
 	return Effect.gen(function* () {
-		const { config, localCfg, path, parsed, file } = yield* loadConfigAndWorkspace(
+		const { config, localCfg, path, parsed, file, major } = yield* loadConfigAndWorkspace(
 			opts,
 			(message) => new ExportError({ message }),
 		);
@@ -83,10 +83,12 @@ export function runExport(opts: {
 		}
 
 		const rootName = resolveRootName({ dir: dirname(path) });
+		const written = writtenKeys(managed, localCfg);
+		const fileView = modernizeParsed(parsed, written);
 		// The desugar of `local` and the file throws on a second-form conflict
 		// (e.g. `catalog` beside `catalogs.default`); report it, never a defect.
 		const effective = yield* Effect.try({
-			try: () => effectiveManaged(managed, localCfg, parsed, manifest, rootName),
+			try: () => effectiveManaged(managed, localCfg, fileView, manifest, rootName),
 			catch: (e) => new ExportError({ message: Fmt.errorText(e) }),
 		});
 		// patchedDependencies is special-cased on export. This plugin's patches —
@@ -117,19 +119,16 @@ export function runExport(opts: {
 			root: dirname(path),
 			exists: existsSync,
 		});
-		// The default catalog and the nested forms go back in the file's own spelling.
-		const { effective: spelled, parsed: fileBase } = respellForFile(effective, parsed);
-		const merged = overlayWorkspace(spelled, fileBase);
+		const merged = composeFile(effective, fileView, written, major);
 		// Edits over the existing source, not a re-render: unchanged lines keep
 		// their bytes and new ones take the file's own style (#280).
 		const rendered = yield* Effect.fromResult(file.writeResult(merged)).pipe(
 			Effect.mapError((e) => new ExportError({ message: e.message })),
 		);
-		const localKeys = new Set(Object.keys(localCfg ?? {}).filter((k) => WORKSPACE_FIELDS.has(k)));
 		const tree: DiffNode = buildDiff(
 			PnpmWorkspaceFile.canonicalize(parsed) as Record<string, unknown>,
 			PnpmWorkspaceFile.canonicalize(merged) as Record<string, unknown>,
-			{ localKeys, managedKeys: WORKSPACE_FIELDS },
+			{ localKeys: localDiffKeys(localCfg), managedKeys: WORKSPACE_FIELDS },
 		);
 		const diff = renderExportDiff(tree, { full: opts.full ?? false });
 

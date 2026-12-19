@@ -1,14 +1,14 @@
 import type { BlockOf } from "@effected/cli-kit";
 import { PnpmWorkspaceFile } from "@effected/pnpm";
+import type { PnpmMajor } from "@effected/pnpm/settings";
 import { WORKSPACE_FIELDS } from "../registry.js";
 import type { Manifest } from "../runtime/types.js";
 import { buildDiff } from "./diff/build.js";
 import { renderExportDiff } from "./diff/render.js";
 import type { DiffMeta } from "./diff/types.js";
 import { effectiveManaged, vanillaManaged } from "./effective.js";
-import { respellForFile } from "./respell.js";
+import { composeFile, localDiffKeys, modernizeParsed, writtenKeys } from "./modernize-file.js";
 import { renderSimulated } from "./simulated-view.js";
-import { overlayWorkspace } from "./workspace-overlay.js";
 
 /** The three preview views, each a `Lines` block. @internal */
 export interface PreviewViews {
@@ -31,15 +31,17 @@ export function buildPreviewViews(input: {
 	parsed: Record<string, unknown>;
 	manifest: Manifest;
 	rootName: string | undefined;
+	/** The pnpm major the repository pins. */
+	major: PnpmMajor;
 }): PreviewViews {
 	const meta: DiffMeta = {
-		localKeys: new Set(Object.keys(input.local ?? {}).filter((k) => WORKSPACE_FIELDS.has(k))),
+		localKeys: localDiffKeys(input.local),
 		managedKeys: WORKSPACE_FIELDS,
 	};
-	const effective = effectiveManaged(input.managed, input.local, input.parsed, input.manifest, input.rootName);
-	// The default catalog and the nested forms go back in the file's own spelling.
-	const { effective: spelled, parsed: fileBase } = respellForFile(effective, input.parsed);
-	const merged = overlayWorkspace(spelled, fileBase);
+	const written = writtenKeys(input.managed, input.local);
+	const file = modernizeParsed(input.parsed, written);
+	const effective = effectiveManaged(input.managed, input.local, file, input.manifest, input.rootName);
+	const merged = composeFile(effective, file, written, input.major);
 	const vanilla = vanillaManaged(input.managed, input.manifest, input.rootName);
 
 	const before = PnpmWorkspaceFile.canonicalize(input.parsed) as Record<string, unknown>;

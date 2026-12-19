@@ -14,18 +14,21 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  * The file's nested object with its container replaced by `container` and each
  * sub-key the managed side sets (its twin setting in `effective`) written back
  * in the file's spelling. Each twin written is deleted from `effective`; a
- * sub-key the managed side does not set keeps the file's value.
+ * sub-key the managed side does not set keeps the file's value. A twin the file
+ * sets at the top level, and not inside the object, stays at the top level.
  */
 function nest(
 	field: "overrides" | "catalog",
 	effective: Record<string, unknown>,
 	file: Record<string, unknown>,
 	container: unknown,
+	parsed: Record<string, unknown>,
 ): Record<string, unknown> {
 	const table = SUB_KEYS[field];
 	const out: Record<string, unknown> = { ...file, [table.container]: container };
 	for (const [sub, spec] of Object.entries(table)) {
 		if (sub === "container" || typeof spec !== "object" || !(spec.setting in effective)) continue;
+		if (spec.setting in parsed && !(sub in file)) continue;
 		const value = effective[spec.setting];
 		if ("map" in spec) {
 			const spelled = Object.entries(spec.map).find(([, v]) => v === value)?.[0];
@@ -39,6 +42,27 @@ function nest(
 	return out;
 }
 
+/** How `catalogPrune` is spelled as a catalog's `unused`; `undefined` when it is not set to a boolean. */
+function unusedPolicy(prune: unknown): string | undefined {
+	return Object.entries(SUB_KEYS.catalog.unused.map).find(([, value]) => value === prune)?.[0];
+}
+
+/**
+ * Each catalog the file holds in pnpm 13's `{ entries, unused }` form, written
+ * back in it, with `unused` from the managed policy when there is one and the
+ * file's own otherwise.
+ */
+function nestNamed(catalogs: unknown, file: unknown, unused: string | undefined): unknown {
+	if (!isRecord(catalogs) || !isRecord(file)) return catalogs;
+	return Object.fromEntries(
+		Object.entries(catalogs).map(([name, entries]) => {
+			const held = file[name];
+			if (!isRecord(entries) || !isRecord(held) || secondFormOf(held, "catalog") !== "nested") return [name, entries];
+			return [name, { ...held, entries, ...(unused !== undefined ? { unused } : {}) }];
+		}),
+	);
+}
+
 /**
  * Respell the effective managed fields for the file they are written into.
  * `parsed` is the raw, un-desugared file; `effectiveManaged` has already laid
@@ -49,7 +73,8 @@ function nest(
  * returned file's `catalogs` so the overlay never writes the default catalog
  * twice (pnpm refuses a file that sets both). When the file's `overrides` is
  * nested, the managed `overrides` is written as `{ rules, unused }`, with
- * `unused` from `warnUnusedOverrides`. Otherwise the inputs come back as they
+ * `unused` from `warnUnusedOverrides`. A named catalog the file holds as
+ * `{ entries, unused }` is written back in that form. Otherwise the inputs come back as they
  * are. Neither input is mutated.
  *
  * @internal
@@ -62,7 +87,10 @@ export function respellForFile(
 	const fileOverrides = parsed.overrides;
 	const catalogForm = secondFormOf(fileCatalog, "catalog");
 	const nestedOverrides = secondFormOf(fileOverrides, "overrides") === "nested";
-	if (catalogForm === undefined && !nestedOverrides) return { effective, parsed };
+	const nestedNamed =
+		isRecord(parsed.catalogs) &&
+		Object.values(parsed.catalogs).some((catalog) => secondFormOf(catalog, "catalog") === "nested");
+	if (catalogForm === undefined && !nestedOverrides && !nestedNamed) return { effective, parsed };
 
 	const out: Record<string, unknown> = { ...effective };
 	let base = parsed;
@@ -75,7 +103,7 @@ export function respellForFile(
 			else delete out.catalogs;
 		}
 		if (catalogForm === "nested") {
-			out.catalog = nest("catalog", out, fileCatalog, entries ?? fileCatalog.entries);
+			out.catalog = nest("catalog", out, fileCatalog, entries ?? fileCatalog.entries, parsed);
 		} else if (entries !== undefined) {
 			out.catalog = entries;
 		}
@@ -85,8 +113,12 @@ export function respellForFile(
 		}
 	}
 
+	if (nestedNamed && "catalogs" in out) {
+		out.catalogs = nestNamed(out.catalogs, parsed.catalogs, unusedPolicy(effective.catalogPrune));
+	}
+
 	if (nestedOverrides && isRecord(fileOverrides) && ("overrides" in out || "warnUnusedOverrides" in out)) {
-		out.overrides = nest("overrides", out, fileOverrides, out.overrides ?? fileOverrides.rules);
+		out.overrides = nest("overrides", out, fileOverrides, out.overrides ?? fileOverrides.rules, parsed);
 	}
 
 	return { effective: out, parsed: base };

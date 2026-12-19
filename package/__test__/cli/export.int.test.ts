@@ -24,6 +24,7 @@ const parseWorkspace = (source: string): Record<string, unknown> => ({
 });
 
 import { plainText } from "./utils/doc.js";
+import { exportFixture } from "./utils/export-fixture.js";
 import { provideNodeFs } from "./utils/fs.js";
 
 it.effect("resolves excludeByRepo from the workspace dir's package.json name, not cwd", () =>
@@ -479,3 +480,189 @@ export const plugin = PnpmConfigPlugin({
 		expect((yield* runExport({ configFile: current, workspacePath, preview: true })).warnings).toEqual([]);
 	}).pipe(provideNodeFs),
 );
+
+describe("runExport writes the spelling the pinned pnpm reads", () => {
+	const CATALOGS = 'catalogs: { x: { packages: { c: "1" } } },';
+
+	it.effect("ends with only audit when the file holds auditLevel, the managed level winning", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(`${CATALOGS} audit: { level: "high" }`, "auditLevel: low\n");
+			expect(yield* t.export()).toEqual({ audit: { level: "high" }, catalogs: { x: { c: "1" } } });
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("still writes peerDependencyRules", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(`${CATALOGS} peerDependencyRules: { allowAny: ["react"] }`, "packages: []\n");
+			expect((yield* t.export()).peerDependencyRules).toEqual({ allowAny: ["react"] });
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("keeps a pnpm 13 catalog's own packages and unused", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(CATALOGS, 'catalogs:\n  x:\n    entries:\n      b: "1"\n    unused: prune\n', "13.0.0");
+			expect((yield* t.export()).catalogs).toEqual({ x: { entries: { b: "1", c: "1" }, unused: "prune" } });
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("applies a managed prune policy over a nested default catalog and the named ones on 13", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				`${CATALOGS} catalogPrune: true`,
+				'catalog:\n  entries:\n    a: "1"\n  unused: ignore\ncatalogs:\n  x:\n    entries:\n      b: "1"\n    unused: ignore\n  y:\n    d: "1"\n',
+				"13.0.0",
+			);
+			const out = yield* t.export();
+			expect(out).toEqual({
+				catalog: { entries: { a: "1" }, unused: "prune" },
+				catalogs: {
+					x: { entries: { b: "1", c: "1" }, unused: "prune" },
+					y: { entries: { d: "1" }, unused: "prune" },
+				},
+			});
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("applies a managed cleanupUnusedCatalogs over the file's catalog.unused", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				`${CATALOGS} cleanupUnusedCatalogs: true`,
+				'catalog:\n  entries:\n    a: "1"\n  unused: ignore\n',
+			);
+			expect((yield* t.export()).catalog).toEqual({ entries: { a: "1" }, unused: "prune" });
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("adds the file's updateConfig.ignoreDependencies to a managed ignore list", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				`${CATALOGS} update: { ignoreDeps: ["m"] }`,
+				"updateConfig:\n  ignoreDependencies:\n    - x\n",
+			);
+			const out = yield* t.export();
+			expect(out.update).toEqual({ ignoreDeps: ["m", "x"] });
+			expect("updateConfig" in out).toBe(false);
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("leaves a file setting the kit converts only in part as it was", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				`${CATALOGS} audit: { ignore: ["GHSA-m"] }`,
+				"auditConfig:\n  ignoreGhsas:\n    - GHSA-f\n  ignoreCves:\n    - CVE-1\n",
+			);
+			const out = yield* t.export();
+			expect(out.auditConfig).toEqual({ ignoreGhsas: ["GHSA-f"], ignoreCves: ["CVE-1"] });
+			expect(out.audit).toEqual({ ignore: ["GHSA-f", "GHSA-m"] });
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("leaves a group the plugin does not manage in the file's spelling", () =>
+		Effect.gen(function* () {
+			const file = 'auditLevel: low\noverrides:\n  a: file:./a\n  b: "1"\nwarnUnusedOverrides: false\n';
+			const t = exportFixture(CATALOGS, file);
+			expect(yield* t.export()).toMatchObject(parseWorkspace(file));
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect.each([
+		["12.30.1", "packages: []\n"],
+		["13.0.0", "packages: []\n"],
+		["12.30.1", 'catalog:\n  entries:\n    a: "1"\noverrides:\n  rules:\n    o: "2"\n'],
+		["13.0.0", 'catalog:\n  entries:\n    a: "1"\noverrides:\n  rules:\n    o: "2"\n'],
+		["12.30.1", 'catalog:\n  a: "1"\nauditLevel: low\nupdateConfig:\n  ignoreDependencies: [x]\n'],
+		["13.0.0", 'catalogs:\n  default:\n    a: "1"\n  y:\n    d: "1"\nsideEffectsCacheReadonly: true\n'],
+	])("changes nothing on a second export (pnpm %s, file %j)", ([pnpm, file]) =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				`catalogs: { default: { packages: { a: "2" } }, x: { packages: { c: "1" } } },
+ catalogMode: "strict", catalogPrune: true, overrides: { o: "1" }, warnUnusedOverrides: false,
+ auditLevel: "high", updateConfig: { ignoreDependencies: ["m"] }, sideEffectsCache: false`,
+				file,
+				pnpm,
+			);
+			const first = yield* t.export();
+			const text = t.text();
+			for (const old of [
+				"catalogPrune",
+				"warnUnusedOverrides",
+				"auditLevel",
+				"updateConfig",
+				"sideEffectsCacheReadonly",
+			])
+				expect(first).not.toHaveProperty(old);
+			yield* t.export();
+			expect(t.text()).toBe(text);
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect.each([
+		["auditLevel over a managed level", 'auditLevel: "high"', 'auditLevel: "low"', { audit: { level: "low" } }],
+		[
+			"auditLevel beside a managed ignore list",
+			'audit: { level: "high", ignore: ["GHSA-m"] }',
+			'auditLevel: "low"',
+			{ audit: { level: "low", ignore: ["GHSA-m"] } },
+		],
+		[
+			"a union directive on auditLevel",
+			'auditLevel: "high"',
+			'auditLevel: { strategy: "union", value: "low" }',
+			{ audit: { level: "low" } },
+		],
+		[
+			"a union directive on auditConfig",
+			'auditLevel: "high"',
+			'auditConfig: { strategy: "union", value: { ignoreGhsas: ["GHSA-l"] } }',
+			{ audit: { level: "high", ignore: ["GHSA-l"] } },
+		],
+		[
+			"a difference directive on updateConfig",
+			'update: { ignoreDeps: ["m"] }',
+			'updateConfig: { strategy: "difference", value: ["ignoreDependencies"] }',
+			{ update: {} },
+		],
+		[
+			"a rewrite directive on auditConfig",
+			'audit: { ignore: ["GHSA-m"] }',
+			'auditConfig: { strategy: "rewrite" }',
+			{ audit: { ignore: ["GHSA-m"], level: "low" } },
+			"audit:\n  level: low\n  ignore:\n    - GHSA-f\n",
+		],
+		[
+			"sideEffectsCacheReadonly: false over a managed true",
+			"sideEffectsCacheReadonly: true",
+			"sideEffectsCacheReadonly: false",
+			{ sideEffectsCache: { read: true } },
+		],
+		[
+			"cleanupUnusedCatalogs over a managed catalogPrune",
+			"catalogPrune: true",
+			"cleanupUnusedCatalogs: false",
+			{ catalog: { entries: {}, unused: "ignore" } },
+		],
+		[
+			"an old spelling beside the new one",
+			'audit: { level: "high" }',
+			'audit: { level: "low" }, auditConfig: { ignoreGhsas: ["GHSA-l"] }',
+			{ audit: { level: "low", ignore: ["GHSA-l"] } },
+		],
+	] as ReadonlyArray<[string, string, string, Record<string, unknown>, string?]>)(
+		"applies local: %s",
+		([, managed, local, expected, file]) =>
+			Effect.gen(function* () {
+				const t = exportFixture(`${CATALOGS} ${managed}, local: { ${local} }`, file ?? "packages: []\n");
+				const { catalogs: _, packages: __, ...out } = yield* t.export();
+				expect(out).toEqual(expected);
+			}).pipe(provideNodeFs),
+	);
+
+	it.effect("refuses local setting one section key in both spellings", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(`${CATALOGS} local: { auditLevel: "low", audit: { level: "high" } }`, "packages: []\n");
+			const error = yield* Effect.flip(t.export());
+			expect(error._tag).toBe("ExportError");
+			expect(error.message).toMatch(/^local: `auditLevel` and `audit`/);
+		}).pipe(provideNodeFs),
+	);
+});

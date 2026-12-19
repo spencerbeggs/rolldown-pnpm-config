@@ -4,6 +4,7 @@ import { WORKSPACE_FIELDS } from "../registry.js";
 import { excludeByRepo } from "../runtime/ctx.js";
 import type { Manifest } from "../runtime/types.js";
 import { MAP_EXPORT_FIELDS, UNION_EXPORT_FIELDS, applyLocalDirective, isLocalDirective } from "./local-merge.js";
+import { modernizeLocal } from "./modernize-local.js";
 
 /** Apply the manifest's excludeByRepo refine to publicHoistPattern, if present. */
 function applyExcludeByRepo(out: Record<string, unknown>, manifest: Manifest, rootName: string | undefined): void {
@@ -120,7 +121,8 @@ function defaultCatalogOf(managed: unknown, directive: Directive | undefined, fi
 /**
  * Compute the effective workspace fields for THIS repo: managed base, then
  * excludeByRepo on publicHoistPattern, then per-field local directives.
- * `overrides` always runs (default file-protocol preserve), even with no local.
+ * A managed `overrides` always runs (default file-protocol preserve), even with
+ * no local; with neither side setting it, the file's own is left alone.
  * Union- and map-strategy fields also keep the existing file's entries unless `rewrite`.
  * Only `local` keys that are managed workspace settings apply: a plugin-only
  * key (`localPatchesDir`) or any other non-setting never reaches the yaml.
@@ -132,21 +134,25 @@ function defaultCatalogOf(managed: unknown, directive: Directive | undefined, fi
  * default catalog after `local.catalog` acts on it, a named one after
  * `local.catalogs` does. `local.catalogs: { strategy: "rewrite" }` opts the
  * named catalogs back into replace-by-name.
+ * A deprecated key in `local` first acts on the successor the managed value is
+ * held under (see `modernizeLocal`); the file's own deprecated keys are already
+ * converted when it arrives (see `modernizeParsed`).
  *
  * @throws `Error` when `local` sets a nested sub-key beside its twin setting,
+ * when `local` sets a deprecated setting and its successor to the same key,
  * when `local` or the file sets `catalog` beside `catalogs.default`, or when
  * pnpm would refuse a section option.
  *
  * @internal
  */
 export function effectiveManaged(
-	managed: Record<string, unknown>,
-	local: Record<string, unknown> | undefined,
-	parsed: Record<string, unknown>,
+	managedInput: Record<string, unknown>,
+	localInput: Record<string, unknown> | undefined,
+	parsedInput: Record<string, unknown>,
 	manifest: Manifest,
 	rootName: string | undefined,
 ): Record<string, unknown> {
-	const out: Record<string, unknown> = { ...managed };
+	const { managed: out, local, file: parsed } = modernizeLocal(managedInput, localInput, parsedInput);
 	applyExcludeByRepo(out, manifest, rootName);
 	const { fields: flatLocal, defaultCatalog } =
 		local === undefined ? { fields: undefined, defaultCatalog: undefined } : desugarLocal(local);
@@ -157,7 +163,7 @@ export function effectiveManaged(
 
 	const keepFileFields = [...UNION_EXPORT_FIELDS, ...MAP_EXPORT_FIELDS].filter((f) => f in out || f in flatParsed);
 	const localFields = Object.keys(flatLocal ?? {}).filter((f) => WORKSPACE_FIELDS.has(f));
-	const fields = new Set<string>(["overrides", ...keepFileFields, ...localFields]);
+	const fields = new Set<string>([...("overrides" in out ? ["overrides"] : []), ...keepFileFields, ...localFields]);
 	for (const field of fields) {
 		const next = applyLocalDirective(out[field], flatLocal?.[field], flatParsed[field], field);
 		if (next === undefined) delete out[field];

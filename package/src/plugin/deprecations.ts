@@ -20,8 +20,10 @@ import { isWrappedField } from "./second-forms.js";
  * Successors the hook must deliver flat: a conversion into either of them
  * would hide the value from the runtime's own merge of `overrides` and
  * `catalog`.
+ *
+ * @internal
  */
-const FLAT_SUCCESSORS: ReadonlySet<string> = new Set(["overrides", "catalog"]);
+export const FLAT_SUCCESSORS: ReadonlySet<string> = new Set(["overrides", "catalog"]);
 
 /**
  * The setting, or key inside one (`audit.level`), that replaces `setting` when
@@ -38,8 +40,8 @@ export function sameSuccessorOf(setting: string): string | undefined {
 	);
 }
 
-/** The top-level setting a successor path names: `audit` for `audit.level`. */
-const topOf = (path: string): string => path.split(".")[0] ?? path;
+/** The top-level setting a successor path names: `audit` for `audit.level`. @internal */
+export const topOf = (path: string): string => path.split(".")[0] ?? path;
 
 /**
  * Deprecated settings this plugin manages whose successor does the same thing

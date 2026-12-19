@@ -1,7 +1,10 @@
+import { dirname, join } from "node:path";
 import { Fmt } from "@effected/cli-kit";
 import { PnpmWorkspaceFile } from "@effected/pnpm";
+import type { PnpmMajor } from "@effected/pnpm/settings";
 import { Effect, FileSystem, Predicate } from "effect";
 import { evaluatePluginConfig } from "./evaluate.js";
+import { targetMajor } from "./target-major.js";
 
 /** A statically evaluated plugin config plus the workspace file it targets. @internal */
 export interface LoadedConfig {
@@ -17,7 +20,19 @@ export interface LoadedConfig {
 	readonly source: string;
 	/** The workspace file, ready to write a new mapping over its text (empty when it does not exist yet). */
 	readonly file: PnpmWorkspaceFile;
+	/** The pnpm major the `package.json` beside the workspace file pins; 12 without one. */
+	readonly major: PnpmMajor;
 }
+
+/** The pinned pnpm major; a missing or unreadable `package.json` pins nothing. */
+const readTargetMajor = Effect.fn("loadConfig.readTargetMajor")(function* (dir: string) {
+	const fs = yield* FileSystem.FileSystem;
+	const manifest = yield* fs.readFileString(join(dir, "package.json")).pipe(
+		Effect.flatMap((text) => Effect.try((): unknown => JSON.parse(text))),
+		Effect.orElseSucceed(() => undefined),
+	);
+	return targetMajor(manifest);
+});
 
 /**
  * The prologue shared by `export` and `preview`: read and statically evaluate
@@ -55,6 +70,7 @@ export function loadConfigAndWorkspace<E>(
 		const file = yield* PnpmWorkspaceFile.parse(source).pipe(Effect.mapError(cannotRead));
 		const parsed: Record<string, unknown> = { ...file.value };
 		const localCfg = Predicate.isObject(config.local) ? config.local : undefined;
-		return { config, localCfg, path, parsed, source, file };
+		const major = yield* readTargetMajor(dirname(path));
+		return { config, localCfg, path, parsed, source, file, major };
 	});
 }

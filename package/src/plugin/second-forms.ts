@@ -46,7 +46,11 @@ export type CatalogShape = "declaration" | "map";
  * @internal
  */
 export interface DesugarOptions {
-	/** `"declaration"` (default) folds `catalog` as `{ packages }`; `"map"` writes the plain entries. */
+	/**
+	 * `"declaration"` (default) folds `catalog` as `{ packages }`; `"map"` writes
+	 * the plain entries, and reads a named catalog in pnpm 13's
+	 * `{ entries, unused }` form as its entries.
+	 */
 	readonly catalogShape?: CatalogShape;
 	/**
 	 * What a nested sub-key beside its twin setting does: `"error"` (default)
@@ -140,6 +144,8 @@ function flattenOverrides(value: unknown, twins: Twins): unknown {
  * settings the plugin manages: `overrides` becomes its flat map, `catalog` folds
  * into `catalogs.default` (shaped by `catalogShape`), and the sub-keys set
  * `warnUnusedOverrides`, `catalogMode`, `saveCatalogName` and `catalogPrune`.
+ * Under `catalogShape: "map"` a named catalog's nested form is read as its
+ * entries; its own `unused` belongs to that catalog alone and sets no twin.
  * Which form a value is, and which section options pnpm accepts, is the kit's
  * `PnpmPackageMap.readResult`; the twin table, the conflict checks, the fold and
  * the wrapper are this module's. Returns a new object; the input is untouched.
@@ -193,6 +199,12 @@ export function desugarSecondForms(
 				out.catalogs = { ...base, default: catalogShape === "map" ? entries : { packages: entries } };
 			}
 		}
+	}
+
+	if (catalogShape === "map" && isRecord(out.catalogs)) {
+		out.catalogs = Object.fromEntries(
+			Object.entries(out.catalogs).map(([name, value]) => [name, PnpmPackageMap.read(value, "catalog").map]),
+		);
 	}
 
 	Object.assign(out, twins.out);
