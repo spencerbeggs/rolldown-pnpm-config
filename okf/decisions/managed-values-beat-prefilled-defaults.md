@@ -2,7 +2,7 @@
 type: Decision
 title: A managed value beats a default pnpm filled in
 description: pnpm hands the hook its own defaults as if they were set, so the runtime treats a fixed default that the consumer declares nowhere as unset, and the managed value applies.
-status: draft
+status: stable
 tags:
   - architecture
   - compat
@@ -29,11 +29,13 @@ x-okfit-integrity:
     body: d241dd079415c417
   verified:
     by: human:spencer
-    at: 2026-12-19T19:55:22Z
+    at: 2026-12-19T19:56:23Z
     content: ab923a21fefcd61d
 verified:
   - by: human:spencer
     at: 2026-12-19T19:55:22Z
+  - by: human:spencer
+    at: 2026-12-19T19:56:23Z
 ---
 
 # A managed value beats a default pnpm filled in
