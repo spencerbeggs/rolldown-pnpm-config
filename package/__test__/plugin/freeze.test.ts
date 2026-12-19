@@ -451,8 +451,32 @@ describe("freeze on the pnpm 12 settings catalog", () => {
 			const error = yield* Effect.flip(freeze({ ...base, auditConfig: { ignoreCves: ["CVE-1"] } } as never));
 			expect(error.message).toContain("Invalid auditConfig");
 			expect(error.message).toContain("audit.ignore");
-			const ok = yield* freeze({ ...base, auditConfig: { ignoreGhsas: ["GHSA-x"] } });
-			expect(ok.base.auditConfig).toEqual({ ignoreGhsas: ["GHSA-x"] });
+		}),
+	);
+
+	it.effect("stores a deprecated spelling under its successor and returns a warning", () =>
+		Effect.gen(function* () {
+			const out = yield* freeze({
+				...base,
+				auditLevel: "high",
+				auditConfig: { ignoreGhsas: ["GHSA-x"] },
+				updateConfig: { value: { ignoreDependencies: ["typescript"] }, enforcement: "warn" },
+			});
+			expect(out.base.audit).toEqual({ level: "high", ignore: ["GHSA-x"] });
+			expect(out.base.update).toEqual({ ignoreDeps: ["typescript"] });
+			expect(out.manifest.update).toEqual({ strategy: "sectionMerge", enforcement: "warn" });
+			for (const old of ["auditLevel", "auditConfig", "updateConfig"]) {
+				expect(out.base).not.toHaveProperty(old);
+				expect(out.manifest).not.toHaveProperty(old);
+			}
+			expect(out.warnings).toHaveLength(3);
+		}),
+	);
+
+	it.effect("refuses a deprecated spelling beside its successor", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(freeze({ ...base, auditLevel: "high", audit: { level: "low" } }));
+			expect(error.message).toMatch(/auditLevel.*audit\.level/);
 		}),
 	);
 
@@ -529,7 +553,6 @@ describe("freeze on pnpm 12's second forms", () => {
 					catalogMode: "strict",
 					catalogPrune: true,
 					sideEffectsCache: false,
-					sideEffectsCacheReadonly: true,
 				}),
 			);
 			const spellings = (field: string) => manifest[field]?.options?.declaredAs;
@@ -537,7 +560,6 @@ describe("freeze on pnpm 12's second forms", () => {
 			expect(spellings("catalogMode")).toEqual(["catalogMode", "catalog.mode"]);
 			expect(spellings("catalogPrune")).toEqual(["catalogPrune", "catalog.unused", "cleanupUnusedCatalogs"]);
 			expect(spellings("sideEffectsCache")).toEqual(["sideEffectsCache", "sideEffectsCacheReadonly"]);
-			expect(spellings("sideEffectsCacheReadonly")).toEqual(["sideEffectsCacheReadonly", "sideEffectsCache.write"]);
 		}),
 	);
 

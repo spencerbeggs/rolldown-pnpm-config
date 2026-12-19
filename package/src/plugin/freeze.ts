@@ -8,6 +8,7 @@ import type { ManagedField } from "../registry.js";
 import { FIELD_REGISTRY, FIELD_SCHEMAS, declaredSourcesOf, prefilledOf } from "../registry.js";
 import type { Base, Enforcement, Manifest, ManifestOptions } from "../runtime/types.js";
 import { resolvePeerDependencyRules } from "./allowed-versions.js";
+import { modernize, sameSuccessorOf } from "./deprecations.js";
 import { contradictingOverride, mergeOverrides, resolveFamilies } from "./families.js";
 import { SUB_KEYS, desugarSecondForms, isWrappedField } from "./second-forms.js";
 import { syncedCatalogNames } from "./synced-catalogs.js";
@@ -246,11 +247,7 @@ const DERIVING_SUB_KEYS: Readonly<Partial<Record<ManagedField, string>>> = {
  * (`cleanupUnusedCatalogs` and `catalogPrune` are both now `catalog.unused`).
  */
 function spellingsOf(field: ManagedField): ReadonlyArray<string> {
-	const own = PnpmSettingsCatalog.entries[field].deprecation.pipe(
-		Option.filter((deprecation) => deprecation.successorBehavior === "same"),
-		Option.flatMap((deprecation) => deprecation.successor),
-		Option.getOrUndefined,
-	);
+	const own = sameSuccessorOf(field);
 	const spellings = new Set(
 		[field, subKeyPathOf(field), DERIVING_SUB_KEYS[field], own].filter((path) => path !== undefined),
 	);
@@ -279,15 +276,22 @@ function prefilledOptions(field: ManagedField): ManifestOptions {
  */
 export function freeze(
 	authored: PluginConfig,
-): Effect.Effect<{ base: Base; manifest: Manifest; name: string }, ConfigError> {
+): Effect.Effect<{ base: Base; manifest: Manifest; name: string; warnings: readonly string[] }, ConfigError> {
 	return Effect.gen(function* () {
 		// pnpm 12's nested `overrides` and `catalog` forms are rewritten into the flat
 		// settings first, so every later read sees one shape.
-		const config = yield* Effect.try({
-			try: () =>
-				desugarSecondForms(authored as unknown as Record<string, unknown>, "config") as unknown as PluginConfig,
+		const desugared = yield* Effect.try({
+			try: () => desugarSecondForms(authored as unknown as Record<string, unknown>, "config"),
 			catch: (error) => new ConfigError({ message: Fmt.describe(error) }),
 		});
+		// Then a deprecated spelling pnpm 13 does not read is stored under its
+		// successor, so the hook delivers the form both majors read.
+		const modern = yield* Effect.try({
+			try: () => modernize(desugared),
+			catch: (error) => new ConfigError({ message: Fmt.describe(error) }),
+		});
+		const config = modern.config as unknown as PluginConfig;
+		const { warnings } = modern;
 		// The directive's catalog-wide pins are gone: a family with owners scopes
 		// them, and a plain override still writes anything else.
 		if (Object.hasOwn(config, "overridesFromCatalogs")) {
@@ -397,6 +401,6 @@ export function freeze(
 		}
 		// `base.catalogs` is unconditionally decoded above; a missing/invalid
 		// catalogs map already fails as `Invalid catalogs: …`, so no further guard.
-		return { base, manifest, name: config.name };
+		return { base, manifest, name: config.name, warnings };
 	});
 }

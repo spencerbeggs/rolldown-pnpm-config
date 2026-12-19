@@ -17,6 +17,13 @@ describe("every managed field freezes to the value pnpm reads", () => {
 		it.effect(`${field}: ships the canonical value with its policy`, () =>
 			Effect.gen(function* () {
 				const out = yield* freeze({ name: "@test/cfg", catalogs: {}, [field]: input } as never);
+				// A deprecated setting pnpm 13 does not read is stored under its successor
+				// (deprecations.test.ts), so it ships no field of its own.
+				if (out.warnings.some((warning) => warning.startsWith(`\`${field}\` is deprecated`))) {
+					expect(out.base).not.toHaveProperty(field);
+					expect(out.manifest).not.toHaveProperty(field);
+					return;
+				}
 				expect(out.base[field]).toEqual(expected);
 				const policy = FIELD_REGISTRY[field as ManagedField];
 				expect(out.manifest[field]).toMatchObject({ strategy: policy.strategy, enforcement: policy.enforcement });
