@@ -514,6 +514,13 @@ describe("freeze on pnpm 12's second forms", () => {
 		}),
 	);
 
+	it.effect("gives a setting whose default pnpm computes no options", () =>
+		Effect.gen(function* () {
+			const { manifest } = yield* freeze(cfg({ networkConcurrency: 2 }));
+			expect(manifest.networkConcurrency).toEqual({ strategy: "scalar", enforcement: "absent" });
+		}),
+	);
+
 	it.effect("records every spelling that declares a pre-filled setting", () =>
 		Effect.gen(function* () {
 			const { manifest } = yield* freeze(

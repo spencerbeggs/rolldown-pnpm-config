@@ -182,15 +182,16 @@ function entriesOf(field: PnpmSettingName): ReadonlyArray<PnpmSetting<unknown>> 
 }
 
 /**
- * What pnpm puts in a hook's input for a setting nothing sets, on either major:
- * the distinct fixed defaults, `"computed"` when a major works the default out
- * per machine or project, or `undefined` when the key is simply absent.
+ * What pnpm puts in a hook's input for a setting nothing sets: the distinct
+ * fixed defaults of both majors. `undefined` when the key is simply absent, or
+ * when either major computes the default: no value then tells a default from a
+ * command-line flag, which a hook cannot see.
  *
  * @internal
  */
-export function prefilledOf(field: ManagedField): readonly unknown[] | "computed" | undefined {
+export function prefilledOf(field: ManagedField): readonly unknown[] | undefined {
 	const unset = entriesOf(field).map((entry) => entry.hook.unset);
-	if (unset.some(({ kind }) => kind === "computed")) return "computed";
+	if (unset.some(({ kind }) => kind === "computed")) return undefined;
 	const fixed = Arr.dedupe(unset.flatMap((u) => (u.kind === "fixed" ? [u.value] : [])));
 	return fixed.length > 0 ? fixed : undefined;
 }

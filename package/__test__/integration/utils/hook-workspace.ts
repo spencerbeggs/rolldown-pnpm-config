@@ -24,6 +24,11 @@ export interface HookWorkspace {
 	readonly install: () => { status: number | null; output: string };
 }
 
+/** This process's environment without `pnpm_config_*`, so a developer's own settings cannot reach the install. */
+function envWithoutPnpmConfig(): NodeJS.ProcessEnv {
+	return Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^pnpm_config_/i.test(name)));
+}
+
 /**
  * Build a throwaway pnpm workspace outside the repo whose `.pnpmfile.mjs` is the plugin's
  * real emitted pnpmfile source (`emitPnpmfileModule` over `freeze`), with its runtime
@@ -60,7 +65,7 @@ export async function createHookWorkspace(
 			const r = spawnSync("pnpm", ["install", "--lockfile-only", "--ignore-scripts"], {
 				cwd: root,
 				encoding: "utf8",
-				env: { ...process.env, NODE_OPTIONS: "", CI: "true" },
+				env: { ...envWithoutPnpmConfig(), NODE_OPTIONS: "", CI: "true" },
 			});
 			return { status: r.status, output: `${r.stdout}${r.stderr}` };
 		},

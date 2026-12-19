@@ -22,8 +22,9 @@ type SubKeys = Set<string> | "any";
 /**
  * A block mapping key at the start of a line, then the rest of the line: a
  * quoted key without escapes, or a plain one starting with a word character.
+ * Only a quoted key may have its value right after the colon.
  */
-const KEY_LINE = /^(?:"([^"\\]*)"|'([^']*)'|(\w.*?))\s*:(?:\s+(.*))?$/;
+const KEY_LINE = /^(?:(?:"([^"\\]*)"|'([^']*)')\s*:\s*|(\w.*?)\s*:(?:\s+|$))(.*)$/;
 const BLANK_OR_COMMENT = /^\s*(?:#|$)/;
 const LIST_ITEM = /^-(?:\s|$)/;
 const CLOSING_BRACKET = /^[\]}]\s*(?:#.*)?$/;

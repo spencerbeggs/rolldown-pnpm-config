@@ -54,11 +54,11 @@ describe("field policy table", () => {
 });
 
 describe("prefilledOf", () => {
-	it("gives the fixed default, computed, or nothing", () => {
+	it("gives the fixed default, or nothing when it is computed or absent", () => {
 		expect(prefilledOf("dedupePeers")).toEqual([false]);
 		expect(prefilledOf("autoInstallPeers")).toEqual([true]);
 		expect(prefilledOf("hoistPattern")).toEqual([["*"]]);
-		expect(prefilledOf("networkConcurrency")).toBe("computed");
+		expect(prefilledOf("networkConcurrency")).toBeUndefined();
 		expect(prefilledOf("minimumReleaseAge")).toBeUndefined();
 	});
 });

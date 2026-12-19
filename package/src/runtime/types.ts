@@ -88,8 +88,8 @@ export type Enforcement = "absent" | "warn" | "error";
  * @public
  */
 export interface ManifestOptions {
-	/** The defaults pnpm may pre-fill, or `"computed"` when pnpm works the default out per machine. */
-	readonly prefilled?: readonly unknown[] | "computed";
+	/** The fixed defaults pnpm may pre-fill. */
+	readonly prefilled?: readonly unknown[];
 	/** Every spelling that declares the setting: a top-level key, or a section sub-key such as `overrides.unused`. */
 	readonly declaredAs?: readonly string[];
 	/** Where pnpm reads the setting besides `pnpm-workspace.yaml`, which always counts. */

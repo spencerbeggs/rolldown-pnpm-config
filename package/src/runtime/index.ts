@@ -10,14 +10,15 @@ import { formatOverrideWarning, formatSecurityWarning } from "./warnings.js";
 export * from "./types.js";
 
 /**
- * True when `incoming` is only the default pnpm pre-filled: it equals one (or
- * the default is computed, so no value proves otherwise) and no source the
- * setting is read from declares it. Any doubt leaves the value the consumer's.
+ * True when `incoming` counts as a default pnpm pre-filled: it equals one, and
+ * no file or variable the setting is read from declares it. A source that
+ * cannot be scanned counts as declaring it. A command-line flag set to the
+ * default is taken for the default, since a hook cannot see flags.
  */
 function isPrefilled(incoming: unknown, options: ManifestOptions | undefined, declared: Declared | undefined): boolean {
 	const { prefilled, declaredAs = [], declaredSources = [] } = options ?? {};
 	if (incoming === undefined || prefilled === undefined || declared === undefined) return false;
-	if (prefilled !== "computed" && !prefilled.some((value) => isDeepStrictEqual(value, incoming))) return false;
+	if (!prefilled.some((value) => isDeepStrictEqual(value, incoming))) return false;
 	return !(["workspace", ...declaredSources] as const).some((source) => declaredAs.some(declared[source]));
 }
 
@@ -27,8 +28,11 @@ function isPrefilled(incoming: unknown, options: ManifestOptions | undefined, de
  *
  * @remarks
  * pnpm hands the hook its own defaults as if they were set. A managed value
- * wins over such a default unless the consumer's `pnpm-workspace.yaml`, global
- * config or environment declares the setting.
+ * wins over a fixed default unless the consumer's `pnpm-workspace.yaml`, global
+ * config or environment declares the setting. A hook cannot see command-line
+ * flags: one set to any other value is kept, but one that repeats the default
+ * loses to the managed value. A default pnpm computes (`networkConcurrency`) is
+ * never replaced, because it looks the same as a flag.
  *
  * `updateConfig` deliberately has no catch-and-fall-back-to-local guard: an
  * `error`-enforced divergence throws `EnforcementError`, which is meant to

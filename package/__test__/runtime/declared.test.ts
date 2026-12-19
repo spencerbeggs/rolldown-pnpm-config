@@ -37,6 +37,18 @@ describe("declaredIn", () => {
 		expect(scan(source)("overrides.unused")).toBe(true);
 	});
 
+	it("accepts a quoted key with no space after the colon, and only a quoted one", () => {
+		const has = scan('"dedupePeers":false\n\'overrides\':\n  "unused":warn\n"catalog":{a: 1.0.0}\n');
+		expect(["dedupePeers", "overrides", "overrides.unused", "catalog.unused"].map(has)).toEqual([
+			true,
+			true,
+			true,
+			true,
+		]);
+		expect(has("overrides.rules")).toBe(false);
+		expect(declaredIn("dedupePeers:false\n")).toBeUndefined();
+	});
+
 	it("gives a scalar or list section no sub-keys", () => {
 		const has = scan("sideEffectsCache: true # write: false\npublicHoistPattern:\n  - write\n");
 		expect(has("sideEffectsCache.write")).toBe(false);

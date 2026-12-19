@@ -92,19 +92,6 @@ describe("createHooks over pnpm's pre-filled defaults", () => {
 		expect(dedupePeers(text === undefined ? tempDir() : workspace(text), false)).toBe(expected);
 	});
 
-	it("replaces an undeclared computed default whatever its value", () => {
-		const options: ManifestOptions = { prefilled: "computed", declaredAs: ["workspaceConcurrency"] };
-		const hooks = createHooks(
-			{ workspaceConcurrency: 2 },
-			{ workspaceConcurrency: { strategy: "scalar", enforcement: "absent", options } },
-			"p",
-		);
-		const run = (text: string) =>
-			hooks.updateConfig({ workspaceDir: workspace(text), workspaceConcurrency: 4 }).workspaceConcurrency;
-		expect(run("packages: []\n")).toBe(2);
-		expect(run("workspaceConcurrency: 4\n")).toBe(4);
-	});
-
 	it("keeps an undeclared value that is not the default", () => {
 		const options: ManifestOptions = { prefilled: ["isolated"], declaredAs: ["nodeLinker"] };
 		const out = createHooks(
@@ -144,6 +131,11 @@ describe("createHooks over pnpm's pre-filled defaults", () => {
 			expect(run({ hoistPattern: ["a"] }, "packages: []\n", incoming).hoistPattern).toEqual(["a"]);
 			expect(run({ hoistPattern: [] }, "packages: []\n", incoming).hoistPattern).toEqual([]);
 			expect(run({ hoistPattern: ["a"] }, 'hoistPattern: ["*"]\n', incoming).hoistPattern).toEqual(["*", "a"]);
+		});
+
+		it("keeps an incoming value whose default pnpm computes, since it may be a command-line flag", () => {
+			const out = run({ networkConcurrency: 2 }, "packages: []\n", { networkConcurrency: 7 });
+			expect(out.networkConcurrency).toBe(7);
 		});
 
 		it("does not report a pre-filled default as a security override", () => {
