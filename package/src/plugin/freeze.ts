@@ -6,12 +6,12 @@ import { normalizeCatalogs, sourceOf } from "../catalogs.js";
 import type { PluginConfig } from "../define-plugin.js";
 import { patchShapeError } from "../patches/shape.js";
 import type { ManagedField } from "../registry.js";
-import { FIELD_REGISTRY, FIELD_SCHEMAS, declaredSourcesOf, prefilledOf } from "../registry.js";
+import { FIELD_REGISTRY, FIELD_SCHEMAS, declaredSourcesOf, derivedPathsOf, prefilledOf } from "../registry.js";
 import type { Base, Enforcement, Manifest, ManifestOptions } from "../runtime/types.js";
 import { resolvePeerDependencyRules } from "./allowed-versions.js";
 import { deprecationWarnings, modernize, sameSuccessorOf } from "./deprecations.js";
 import { contradictingOverride, mergeOverrides, resolveFamilies } from "./families.js";
-import { SUB_KEYS, desugarSecondForms, isWrappedField } from "./second-forms.js";
+import { desugarSecondForms, isWrappedField } from "./second-forms.js";
 import { syncedCatalogNames } from "./synced-catalogs.js";
 
 export { isWrappedField };
@@ -250,35 +250,17 @@ function normalizeField(input: unknown): FieldDecl {
 	return { value: input };
 }
 
-/** The section sub-key that sets `field` in pnpm 12's nested forms (`overrides.unused`), when there is one. */
-function subKeyPathOf(field: string): string | undefined {
-	for (const [section, keys] of Object.entries(SUB_KEYS)) {
-		for (const [sub, spec] of Object.entries(keys)) {
-			if (typeof spec === "object" && spec.setting === field) return `${section}.${sub}`;
-		}
-	}
-	return undefined;
-}
-
 /**
- * Sub-keys that set a setting no successor or {@link SUB_KEYS} path links them
- * to: the kit's `hook.unset.derivedFrom` names the section, not the sub-key.
- */
-const DERIVING_SUB_KEYS: Readonly<Partial<Record<ManagedField, string>>> = {
-	allowUnusedPatches: "patchedDependencies.unused",
-};
-
-/**
- * Every spelling a consumer can declare `field` with: its own name, the
- * sub-key that holds the same value, and each deprecated setting pnpm replaced
- * with the field, with a sub-key of it, or with that same sub-key
+ * Every spelling a consumer can declare `field` with: its own name, the one
+ * key of another setting the kit says changes what pnpm hands a hook
+ * (`patchedDependencies.unused` for `allowUnusedPatches`, `catalog.mode` for
+ * `catalogMode`), the successor pnpm gave it, and each deprecated setting pnpm
+ * replaced with the field, with a sub-key of it, or with that same sub-key
  * (`cleanupUnusedCatalogs` and `catalogPrune` are both now `catalog.unused`).
  */
 function spellingsOf(field: ManagedField): ReadonlyArray<string> {
 	const own = sameSuccessorOf(field);
-	const spellings = new Set(
-		[field, subKeyPathOf(field), DERIVING_SUB_KEYS[field], own].filter((path) => path !== undefined),
-	);
+	const spellings = new Set([field, ...derivedPathsOf(field), own].filter((path) => path !== undefined));
 	const deprecated = Object.values(PnpmSettingsCatalog.entries).flatMap(({ name, deprecation }) => {
 		const successor = Option.getOrUndefined(Option.flatMap(deprecation, (d) => d.successor));
 		return successor !== undefined && (spellings.has(successor) || successor.startsWith(`${field}.`)) ? [name] : [];

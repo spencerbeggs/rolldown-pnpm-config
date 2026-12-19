@@ -591,6 +591,19 @@ describe("freeze on pnpm 12's second forms", () => {
 		}),
 	);
 
+	it.effect("counts a derived key path as declaring a setting, and a derived setting name as not", () =>
+		Effect.gen(function* () {
+			const { manifest } = yield* freeze(
+				cfg({ hoistPattern: ["a"], publicHoistPattern: ["b"], catalogMode: "strict" }),
+			);
+			const spellings = (field: string) => manifest[field]?.options?.declaredAs;
+			// `nodeLinker` and `hoist` change what a hook receives for these, but a consumer's own do not declare them.
+			expect(spellings("hoistPattern")).toEqual(["hoistPattern"]);
+			expect(spellings("publicHoistPattern")).toEqual(["publicHoistPattern"]);
+			expect(spellings("catalogMode")).toContain("catalog.mode");
+		}),
+	);
+
 	it.effect("folds catalog into catalogs.default", () =>
 		Effect.gen(function* () {
 			const { base, manifest } = yield* freeze(cfg({ catalog: { a: "^1.2.0" } }));

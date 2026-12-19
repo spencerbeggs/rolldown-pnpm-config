@@ -197,6 +197,23 @@ export function prefilledOf(field: ManagedField): readonly unknown[] | undefined
 }
 
 /**
+ * The key paths, on either major, that the kit names in a setting's
+ * `hook.unset.derivedFrom`: the one key of a setting that has the effect, such
+ * as `patchedDependencies.unused`. A plain setting name there is left out: a
+ * consumer's `nodeLinker` changes what a hook receives for `hoistPattern`, but
+ * does not declare it.
+ *
+ * @internal
+ */
+export function derivedPathsOf(field: ManagedField): ReadonlyArray<string> {
+	return Arr.dedupe(
+		entriesOf(field)
+			.flatMap((entry) => entry.hook.unset.derivedFrom)
+			.filter((item) => item.includes(".")),
+	);
+}
+
+/**
  * The sources besides `pnpm-workspace.yaml` that the runtime can check and
  * where either major reads the setting.
  *
