@@ -7,7 +7,7 @@ x-okfit-kind: config
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-19T03:45:49Z
 sources:
   - id: descriptors
     resource: ../../package/src/registry.ts
@@ -19,7 +19,7 @@ tags:
   - architecture
 x-okfit-integrity:
   generated:
-    body: 9b1c525e3f78f151
+    body: 90967cf861222d52
 ---
 
 # Managed pnpm fields
@@ -48,8 +48,8 @@ and it is neither `overrides` nor `catalog`, which the hook must return flat.
 | `auditConfig` | `audit.ignore` | converted |
 | `updateConfig` | `update` | converted |
 | `sideEffectsCacheReadonly` | `sideEffectsCache.write` | `true` converted, `false` removed |
-| `warnUnusedOverrides` | `overrides.unused` | kept |
-| `catalogPrune`, `cleanupUnusedCatalogs` | `catalog.unused` | kept |
+| `warnUnusedOverrides` | `overrides.unused`, which on pnpm 13 applies only through `export` | kept |
+| `catalogPrune`, `cleanupUnusedCatalogs` | `catalog.unused`, which on pnpm 13 applies only through `export` | kept |
 | `ignoredOptionalDependencies` | `overrides` with `:optional` | kept |
 | `peerDependencyRules` | `overrides` with `:peer`, which behaves differently | kept, never converted |
 | `dedupePeers` | `lockfile.format`, which behaves differently | kept |
@@ -127,8 +127,8 @@ sub-key together with its twin fails the build.
 (`catalogs.<name>.families`): `freeze` emits one
 `"<owner>><member>:prod": "<version>"` entry per owner glob and exact-version
 member, and merges the authored `overrides` over the result. An authored
-untyped or `:prod` key with the same parent and target replaces the generated
-one. Each pins the owner's regular dependencies only, leaves its declared peer
+untyped or `:prod` key with the same parent, target and ranges replaces the
+generated one. Each pins the owner's regular dependencies only, leaves its declared peer
 range alone, and no family entry is global. Layered on by `package/src/plugin/families.ts`; the policy row is
 unchanged. The earlier `overridesFromCatalogs` directive fails the build
 (see [catalog families](../decisions/catalog-families.md)).

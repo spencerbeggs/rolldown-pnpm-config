@@ -11,9 +11,9 @@ npx rolldown-pnpm-config export [path]
 
 With no `path` argument the command finds the nearest `pnpm-workspace.yaml` walking up from the current directory. The optional path argument points at a specific file.
 
-The command edits the file in place. Comments, key order, quoting and unchanged lines stay as they are. When a single value moves to another key, such as `auditLevel` to `audit.level`, the comment on that line is lost. Fields and catalogs the plugin does not manage are left untouched. A file that does not exist yet is written with sorted keys.
+The command edits the file in place. Comments, key order, quoting and unchanged lines stay as they are. When a single value moves to another key, such as `auditLevel` to `audit.level`, the comment on that line is lost. A list item the plugin removes takes its own comment with it. Fields and catalogs the plugin does not manage are left untouched. A file that does not exist yet is written with sorted keys.
 
-After writing, `export` prints a warning for each [deprecated setting](./04-pnpm-settings-coverage.md#deprecated-settings) in the plugin config.
+`export` prints a warning for each [deprecated setting](./04-pnpm-settings-coverage.md#deprecated-settings) in the plugin config, under `--dry-run` too.
 
 ## Which spelling export writes
 

@@ -125,7 +125,7 @@ catalogs: {
   consumer's own `catalog:<name>` dependency. A member under the owner's
   `optionalDependencies` or `devDependencies` is not pinned, and nothing is
   pinned graph-wide. An authored untyped or `:prod` key for the same owner and
-  member replaces the generated one.
+  member, with the same ranges, replaces the generated one.
 - `upgrade --yes` and `--check` skip members; `--check` lists a newer member
   as informational and still exits 0. A member's peer is skipped with it: a
   family's peers re-derive only on a `--family` run. `upgrade --yes --family <name>`

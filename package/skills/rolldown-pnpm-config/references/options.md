@@ -65,7 +65,7 @@ not be `"workspace"`. A package belongs to at most one family. `members`,
 owner's regular `dependencies` only. It leaves the owner's declared peer range
 alone, does not pin a member under `optionalDependencies` or
 `devDependencies`, and is never graph-wide. An authored untyped or `:prod` key
-with the same parent and target replaces the generated one. An authored untyped
+with the same parent, target and ranges replaces the generated one. An authored untyped
 key with a different range on either side (`"@acme/*@2>effect"`) makes the
 generated key untyped, so pnpm ranks the two by specificity; outside the
 authored range that owner's peer range can then be rewritten. A global
@@ -136,8 +136,8 @@ the replacement in new configs:
 | `auditLevel`, `auditConfig` | `audit: { level, ignore }` | converts, warns |
 | `updateConfig` | `update: { ignoreDeps }` | converts, warns |
 | `sideEffectsCacheReadonly` | `sideEffectsCache: { read: true, write: false }` | converts `true`, removes `false`, warns |
-| `warnUnusedOverrides` | `overrides: { rules, unused }` | keeps, warns |
-| `catalogPrune`, `cleanupUnusedCatalogs` | `catalog: { entries, unused }` | keeps, warns |
+| `warnUnusedOverrides` | `overrides: { rules, unused }`; on pnpm 13 `unused` applies only through `export` | keeps, warns |
+| `catalogPrune`, `cleanupUnusedCatalogs` | `catalog: { entries, unused }`; on pnpm 13 `unused` applies only through `export` | keeps, warns |
 | `ignoredOptionalDependencies` | `overrides` with `:optional` | keeps, warns |
 | `peerDependencyRules` | `overrides` with `:peer`, which behaves differently | keeps, warns; never converted |
 | `dedupePeers`, `dedupePeerDependents` | remove it | keeps, warns (not for `dedupePeerDependents: false`) |

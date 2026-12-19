@@ -78,7 +78,7 @@ Each owner glob adds one pnpm override per member, `"<owner>><member>:prod": "<v
 - A peer range the owner declares stays as it is. A member an owner reaches through a peer is fixed by the consumer's own `catalog:` dependency, which the exact rule already pins.
 - A member the owner lists under `optionalDependencies` or `devDependencies` is not pinned.
 
-Authored `overrides` merge with the generated ones. An authored key for the same owner and member, untyped or with `:prod`, replaces the generated one. An authored untyped key that adds a version range to either side, such as `"@acme/*@2>effect"`, applies inside that range. The generated key is then written without `:prod`, so pnpm ranks the two by how specific they are. Outside your range the generated key still pins the member, and it can then also rewrite that owner's peer range.
+Authored `overrides` merge with the generated ones. An authored key for the same owner and member, untyped or with `:prod`, replaces the generated one when its ranges are the same too. An authored untyped key that adds a version range to either side, such as `"@acme/*@2>effect"`, applies inside that range. The generated key is then written without `:prod`, so pnpm ranks the two by how specific they are. Outside your range the generated key still pins the member, and it can then also rewrite that owner's peer range.
 
 The earlier `overridesFromCatalogs` directive is gone; a config that sets it fails the build. Declare a family with `owners`, or write `overrides`, instead.
 

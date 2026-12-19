@@ -163,8 +163,8 @@ pnpm 12 deprecates these settings and pnpm 13 does not read them. A config that 
 | `auditConfig` | absent | `audit: { ignore }` | converts it |
 | `updateConfig` | absent | `update: { ignoreDeps }` | converts it |
 | `sideEffectsCacheReadonly` | absent | `sideEffectsCache: { read: true, write: false }` | converts `true`, removes `false` |
-| `warnUnusedOverrides` | absent | `overrides: { rules, unused }` | keeps it |
-| `catalogPrune`, `cleanupUnusedCatalogs` | absent | `catalog: { entries, unused }` | keeps it |
+| `warnUnusedOverrides` | absent | `overrides: { rules, unused }`; on pnpm 13 the `unused` part applies only through `export` | keeps it |
+| `catalogPrune`, `cleanupUnusedCatalogs` | absent | `catalog: { entries, unused }`; on pnpm 13 the `unused` part applies only through `export` | keeps it |
 | `ignoredOptionalDependencies` | absent | `overrides` with `:optional`, such as `"fsevents:optional": "-"` | keeps it |
 | `peerDependencyRules` | warn | `overrides` with `:peer`; see [how they differ](./03-concepts.md#accepting-another-peer-version) | keeps it |
 | `dedupePeers` | absent | nothing; pnpm 12 suggests `lockfile: { format: "v13" }` when it was `true` | keeps it |
