@@ -11,9 +11,10 @@ const adviceFor = (setting: string): string =>
 
 const PEER_TAIL = {
 	allowedVersions:
-		'An overrides entry "<parent>><peer>:peer" replaces the declared range instead of adding to it, so list every version you accept.',
-	allowAny: '"<peer>:peer": "*" widens the declared range and changes peer resolution.',
-	ignoreMissing: 'It has no equivalent: "<peer>:peer": "-" removes the peer, so the package stops receiving it.',
+		'`allowedVersions`: an overrides entry "<parent>><peer>:peer" replaces the declared range instead of adding to it, so list every version you accept.',
+	allowAny: '`allowAny`: "<peer>:peer": "*" widens the declared range and changes peer resolution.',
+	ignoreMissing:
+		'`ignoreMissing` has no equivalent: "<peer>:peer": "-" removes the peer, so the package stops receiving it.',
 };
 
 const warningsOf = (config: Record<string, unknown>): readonly string[] =>
@@ -213,6 +214,23 @@ describe("deprecationWarnings", () => {
 		expect(only({ allowAny: ["react"] })).toEqual([`${head} ${PEER_TAIL.allowAny}`]);
 		expect(only({ ignoreMissing: ["react"] })).toEqual([`${head} ${PEER_TAIL.ignoreMissing}`]);
 		expect(only({})).toEqual([head]);
+	});
+
+	it("says the allowedVersions sentence once when both of its parts are used", () => {
+		const head = `\`peerDependencyRules\` is deprecated in pnpm 12 and not read by pnpm 13: ${adviceFor("peerDependencyRules")}.`;
+		const authored = {
+			peerDependencyRules: {
+				allowedVersions: { "a>b": "1" },
+				allowedVersionsFromCatalogs: { catalog: "c", peer: "p" },
+			},
+		};
+		expect(deprecationWarnings(authored, authored)).toEqual([`${head} ${PEER_TAIL.allowedVersions}`]);
+	});
+
+	it("adds no sentence for a part that is empty", () => {
+		const head = `\`peerDependencyRules\` is deprecated in pnpm 12 and not read by pnpm 13: ${adviceFor("peerDependencyRules")}.`;
+		const authored = { peerDependencyRules: { allowAny: [], allowedVersions: {}, ignoreMissing: [] } };
+		expect(deprecationWarnings(authored, authored)).toEqual([head]);
 	});
 
 	it("prints all three peerDependencyRules lines in one warning", () => {

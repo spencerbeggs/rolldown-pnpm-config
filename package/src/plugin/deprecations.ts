@@ -198,19 +198,23 @@ export function modernize(config: Readonly<Record<string, unknown>>): {
 	};
 }
 
-/** The parts of `peerDependencyRules` the author used, and what each means for pnpm 13. */
+/**
+ * The parts of `peerDependencyRules` the author used, and what each means for
+ * pnpm 13. Each note starts with the part it is about, since they are joined
+ * into one warning; two parts may share a note, which then appears once.
+ */
 const PEER_RULE_NOTES: ReadonlyArray<{ readonly parts: ReadonlyArray<string>; readonly note: string }> = [
 	{
 		parts: ["allowedVersions", "allowedVersionsFromCatalogs"],
-		note: 'An overrides entry "<parent>><peer>:peer" replaces the declared range instead of adding to it, so list every version you accept.',
+		note: '`allowedVersions`: an overrides entry "<parent>><peer>:peer" replaces the declared range instead of adding to it, so list every version you accept.',
 	},
 	{
 		parts: ["allowAny"],
-		note: '"<peer>:peer": "*" widens the declared range and changes peer resolution.',
+		note: '`allowAny`: "<peer>:peer": "*" widens the declared range and changes peer resolution.',
 	},
 	{
 		parts: ["ignoreMissing"],
-		note: 'It has no equivalent: "<peer>:peer": "-" removes the peer, so the package stops receiving it.',
+		note: '`ignoreMissing` has no equivalent: "<peer>:peer": "-" removes the peer, so the package stops receiving it.',
 	},
 ];
 

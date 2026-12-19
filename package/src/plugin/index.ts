@@ -52,7 +52,8 @@ export function createPnpmConfigPlugin(config: PluginConfig, deps: PluginDeps = 
 
 	// The config is frozen once, so its warnings are told once, whichever pass
 	// loads first. They go through the bundler's own warning channel and never
-	// fail the build: building is all this plugin does.
+	// fail the build: building is all this plugin does. A consumer's own
+	// `failOnWarn` setting makes them fatal, by that consumer's choice.
 	const getFrozenAndReport = async (context: { warn(message: string): void }): Promise<Frozen> => {
 		const result = await getFrozen();
 		if (!reported) {
