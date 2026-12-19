@@ -979,3 +979,68 @@ describe("freeze and a catalog entry naming the plugin itself", () => {
 		}),
 	);
 });
+
+describe("freeze and the patch shapes it cannot merge", () => {
+	const cfg = (extra: Record<string, unknown>) => ({ name: "@test/cfg", catalogs: {}, ...extra }) as never;
+	const MESSAGE =
+		"`patchedDependencies` must map each package to a patch path; sections and per-patch options are not supported";
+
+	const refused: ReadonlyArray<readonly [string, unknown]> = [
+		["a rules section", { rules: { "a@1.0.0": "p.patch" } }],
+		["a rules section with a policy", { rules: { "a@1.0.0": "p.patch" }, unused: "warn" }],
+		["a section holding only a policy", { unused: "ignore" }],
+		["a per-patch object", { "a@1.0.0": { path: "p.patch" } }],
+		["a per-patch object with options", { "a@1.0.0": { path: "p.patch", unused: "warn", fixes: ["x"] } }],
+		["a per-patch object beside a path", { "a@1.0.0": "p.patch", "b@1.0.0": { path: "q.patch" } }],
+	];
+
+	for (const [label, value] of refused) {
+		it.effect(`refuses ${label}`, () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(freeze(cfg({ patchedDependencies: value })));
+				expect(error._tag).toBe("ConfigError");
+				expect(error.message).toBe(MESSAGE);
+			}),
+		);
+
+		it.effect(`refuses ${label} wrapped with an enforcement`, () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(freeze(cfg({ patchedDependencies: { value, enforcement: "enforce" } })));
+				expect(error.message).toBe(MESSAGE);
+			}),
+		);
+
+		it.effect(`refuses ${label} in local.patchedDependencies`, () =>
+			Effect.gen(function* () {
+				const bare = yield* Effect.flip(freeze(cfg({ local: { patchedDependencies: value } })));
+				expect(bare.message).toBe(MESSAGE);
+				const directive = yield* Effect.flip(
+					freeze(cfg({ local: { patchedDependencies: { strategy: "merge", value } } })),
+				);
+				expect(directive.message).toBe(MESSAGE);
+			}),
+		);
+	}
+
+	it.effect("accepts a flat map, wrapped or not", () =>
+		Effect.gen(function* () {
+			const flat = { "a@1.0.0": "p.patch" };
+			const bare = yield* freeze(cfg({ patchedDependencies: flat }));
+			expect(bare.base.patchedDependencies).toEqual(flat);
+			const wrapped = yield* freeze(cfg({ patchedDependencies: { value: flat, enforcement: "enforce" } }));
+			expect(wrapped.base.patchedDependencies).toEqual(flat);
+			const local = yield* freeze(
+				cfg({ local: { patchedDependencies: { strategy: "merge", value: { "b@1.0.0": "q.patch" } } } }),
+			);
+			expect(local.base.patchedDependencies).toBeUndefined();
+		}),
+	);
+
+	it.effect("keeps a plain map that names a package `rules` or `unused` a map", () =>
+		Effect.gen(function* () {
+			const map = { rules: "rules.patch", unused: "unused.patch" };
+			const { base } = yield* freeze(cfg({ patchedDependencies: map }));
+			expect(base.patchedDependencies).toEqual(map);
+		}),
+	);
+});

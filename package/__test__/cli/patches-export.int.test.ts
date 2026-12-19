@@ -5,9 +5,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { PnpmWorkspaceFile } from "@effected/pnpm";
+import { Effect, Result } from "effect";
 import { runExport } from "../../src/cli/commands/export.js";
+import { runPreviewViews } from "../../src/cli/commands/preview.js";
 import { provideNodeFs } from "./utils/fs.js";
+
+const parseWorkspace = (source: string): Record<string, unknown> => ({
+	...Result.getOrThrow(PnpmWorkspaceFile.parseResult(source)).value,
+});
 
 let root: string;
 beforeEach(() => {
@@ -112,4 +118,164 @@ describe("runExport patch merge", () => {
 			expect(yaml).toContain("foo@2.0.0: examples/rolldown/public/patches/foo@2.0.0.patch");
 		}).pipe(provideNodeFs),
 	);
+
+	describe("a workspace file in pnpm 12's section and object forms", () => {
+		const authorMap = (map: string) => {
+			writeFileSync(
+				join(root, "examples", "savvy", "savvy.build.ts"),
+				`import { PnpmConfigPlugin } from "rolldown-pnpm-config";\nPnpmConfigPlugin({ name: "@example/savvy", catalogs: {}, patchedDependencies: ${map} });\n`,
+				"utf8",
+			);
+		};
+		const exportOnce = () =>
+			runExport({
+				configFile: join(root, "examples", "savvy", "savvy.build.ts"),
+				workspacePath: join(root, "pnpm-workspace.yaml"),
+				preview: false,
+			});
+
+		it.effect("adds the plugin's patch under rules and keeps unused and the file's rules", () =>
+			Effect.gen(function* () {
+				writeFileSync(
+					join(root, "pnpm-workspace.yaml"),
+					"patchedDependencies:\n  rules:\n    b@1.0.0: b.patch\n  unused: ignore\n",
+					"utf8",
+				);
+				const result = yield* exportOnce();
+				const yaml = readFileSync(result.path, "utf8");
+				expect(parseWorkspace(yaml).patchedDependencies).toEqual({
+					rules: { "b@1.0.0": "b.patch", "is-odd@3.0.1": "examples/savvy/public/patches/is-odd@3.0.1.patch" },
+					unused: "ignore",
+				});
+			}).pipe(provideNodeFs),
+		);
+
+		it.effect("keeps a section's per-patch objects and the plugin's path wins with their options kept", () =>
+			Effect.gen(function* () {
+				writeFileSync(
+					join(root, "pnpm-workspace.yaml"),
+					[
+						"patchedDependencies:",
+						"  rules:",
+						"    b@1.0.0:",
+						"      path: b.patch",
+						"      unused: warn",
+						"      fixes:",
+						"        - CVE-1",
+						"    is-odd@3.0.1:",
+						"      path: old/is-odd.patch",
+						"      unused: error",
+						"  unused: ignore",
+						"",
+					].join("\n"),
+					"utf8",
+				);
+				const result = yield* exportOnce();
+				expect(parseWorkspace(readFileSync(result.path, "utf8")).patchedDependencies).toEqual({
+					rules: {
+						"b@1.0.0": { path: "b.patch", unused: "warn", fixes: ["CVE-1"] },
+						"is-odd@3.0.1": { path: "examples/savvy/public/patches/is-odd@3.0.1.patch", unused: "error" },
+					},
+					unused: "ignore",
+				});
+			}).pipe(provideNodeFs),
+		);
+
+		it.effect("gives a section without rules a rules mapping", () =>
+			Effect.gen(function* () {
+				writeFileSync(join(root, "pnpm-workspace.yaml"), "patchedDependencies:\n  unused: warn\n", "utf8");
+				const result = yield* exportOnce();
+				expect(parseWorkspace(readFileSync(result.path, "utf8")).patchedDependencies).toEqual({
+					rules: { "is-odd@3.0.1": "examples/savvy/public/patches/is-odd@3.0.1.patch" },
+					unused: "warn",
+				});
+			}).pipe(provideNodeFs),
+		);
+
+		it.effect("keeps a flat map's per-patch object and does not move the map into a section", () =>
+			Effect.gen(function* () {
+				writeFileSync(
+					join(root, "pnpm-workspace.yaml"),
+					"patchedDependencies:\n  b@1.0.0:\n    path: b.patch\n    fixes:\n      - CVE-1\n  c@1.0.0: c.patch\n",
+					"utf8",
+				);
+				const result = yield* exportOnce();
+				expect(parseWorkspace(readFileSync(result.path, "utf8")).patchedDependencies).toEqual({
+					"b@1.0.0": { path: "b.patch", fixes: ["CVE-1"] },
+					"c@1.0.0": "c.patch",
+					"is-odd@3.0.1": "examples/savvy/public/patches/is-odd@3.0.1.patch",
+				});
+			}).pipe(provideNodeFs),
+		);
+
+		it.effect("reads a flat map with packages named rules and unused as a map", () =>
+			Effect.gen(function* () {
+				writeFileSync(
+					join(root, "pnpm-workspace.yaml"),
+					"patchedDependencies:\n  rules: rules.patch\n  unused: unused.patch\n",
+					"utf8",
+				);
+				const result = yield* exportOnce();
+				expect(parseWorkspace(readFileSync(result.path, "utf8")).patchedDependencies).toEqual({
+					rules: "rules.patch",
+					unused: "unused.patch",
+					"is-odd@3.0.1": "examples/savvy/public/patches/is-odd@3.0.1.patch",
+				});
+			}).pipe(provideNodeFs),
+		);
+
+		it.effect("leaves a section the plugin adds nothing to as it is", () =>
+			Effect.gen(function* () {
+				const source =
+					"patchedDependencies:\n  rules:\n    b@1.0.0:\n      path: b.patch\n      fixes:\n        - CVE-1\n  unused: ignore\n";
+				writeFileSync(join(root, "pnpm-workspace.yaml"), source, "utf8");
+				// An explicit empty map: the plugin contributes no patch.
+				authorMap("{}");
+				const result = yield* exportOnce();
+				// The only addition is the empty `catalogs` every export writes.
+				expect(readFileSync(result.path, "utf8")).toBe(`${source}catalogs: {}\n`);
+			}).pipe(provideNodeFs),
+		);
+
+		it.effect("a second export changes nothing", () =>
+			Effect.gen(function* () {
+				writeFileSync(
+					join(root, "pnpm-workspace.yaml"),
+					"patchedDependencies:\n  rules:\n    b@1.0.0:\n      path: b.patch\n      unused: warn\n  unused: ignore\n",
+					"utf8",
+				);
+				const first = yield* exportOnce();
+				const afterFirst = readFileSync(first.path, "utf8");
+				const second = yield* exportOnce();
+				expect(readFileSync(second.path, "utf8")).toBe(afterFirst);
+			}).pipe(provideNodeFs),
+		);
+
+		it.effect("an explicit plugin map lands under rules and beats the file's path", () =>
+			Effect.gen(function* () {
+				writeFileSync(
+					join(root, "pnpm-workspace.yaml"),
+					"patchedDependencies:\n  rules:\n    b@1.0.0: b.patch\n",
+					"utf8",
+				);
+				authorMap('{ "b@1.0.0": "manual/b.patch", "left-pad@1.3.0": "manual/left-pad.patch" }');
+				const result = yield* exportOnce();
+				expect(parseWorkspace(readFileSync(result.path, "utf8")).patchedDependencies).toEqual({
+					rules: { "b@1.0.0": "manual/b.patch", "left-pad@1.3.0": "manual/left-pad.patch" },
+				});
+			}).pipe(provideNodeFs),
+		);
+
+		it.effect("preview on a file with a section writes nothing and does not fail", () =>
+			Effect.gen(function* () {
+				const source = "patchedDependencies:\n  rules:\n    b@1.0.0: b.patch\n  unused: ignore\n";
+				writeFileSync(join(root, "pnpm-workspace.yaml"), source, "utf8");
+				yield* runPreviewViews({
+					configFile: join(root, "examples", "savvy", "savvy.build.ts"),
+					workspacePath: join(root, "pnpm-workspace.yaml"),
+				});
+				expect(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")).toBe(source);
+			}).pipe(provideNodeFs),
+		);
+	});
 });

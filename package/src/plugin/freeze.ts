@@ -4,6 +4,7 @@ import { Data, Effect, String as EffectString, Option, Predicate, Schema } from 
 import type { CatalogDeclaration } from "../catalogs.js";
 import { normalizeCatalogs, sourceOf } from "../catalogs.js";
 import type { PluginConfig } from "../define-plugin.js";
+import { patchShapeError } from "../patches/shape.js";
 import type { ManagedField } from "../registry.js";
 import { FIELD_REGISTRY, FIELD_SCHEMAS, declaredSourcesOf, prefilledOf } from "../registry.js";
 import type { Base, Enforcement, Manifest, ManifestOptions } from "../runtime/types.js";
@@ -216,6 +217,27 @@ function selfCataloguedEntry(catalogs: Record<string, CatalogDeclaration>, name:
 	return undefined;
 }
 
+/**
+ * `local.patchedDependencies` as the map it holds: a `{ value, strategy }`
+ * directive or a wrapped `{ value, enforcement }` is read by its `value`.
+ */
+function localPatchesOf(local: unknown): unknown {
+	if (!Predicate.isObject(local)) return undefined;
+	const patches = (local as Record<string, unknown>).patchedDependencies;
+	const keys = Predicate.isObject(patches) ? Object.keys(patches) : [];
+	const directive = keys.includes("value") && keys.every((k) => LOCAL_DIRECTIVE_KEYS.has(k));
+	return directive ? (patches as { value: unknown }).value : patches;
+}
+
+/** The keys a `local` directive or a wrapped field may carry beside its `value`. */
+const LOCAL_DIRECTIVE_KEYS: ReadonlySet<string> = new Set([
+	"value",
+	"enforcement",
+	"excludeByRepo",
+	"strategy",
+	"preserve",
+]);
+
 function normalizeField(input: unknown): FieldDecl {
 	if (isWrappedField(input)) {
 		const o = input as { value: unknown; enforcement?: Enforcement; excludeByRepo?: unknown };
@@ -378,6 +400,11 @@ export function freeze(
 			}
 		}
 		const directiveError = (error: unknown) => new ConfigError({ message: Fmt.describe(error) });
+		// `local` merges patches into the file as the flat map this plugin writes,
+		// so it holds to the same shape as the field itself.
+		const localPatches = localPatchesOf(declared.local);
+		const localShape = localPatches === undefined ? undefined : patchShapeError(localPatches);
+		if (localShape !== undefined) return yield* Effect.fail(new ConfigError({ message: localShape }));
 		for (const [field, reg] of Object.entries(FIELD_REGISTRY)) {
 			if (field === "catalogs" || field === "catalog") continue;
 			let raw = (config as unknown as Record<string, unknown>)[field];
@@ -386,6 +413,10 @@ export function freeze(
 			if (raw === undefined && field === "overrides" && hasGenerated) raw = {};
 			if (raw === undefined) continue;
 			const decl = normalizeField(raw);
+			// pnpm 12 reads `{ rules, unused }` and `{ path, unused, fixes }` too, but
+			// the merge here is by package, to a path: refuse what it would corrupt.
+			const shape = field === "patchedDependencies" ? patchShapeError(decl.value) : undefined;
+			if (shape !== undefined) return yield* Effect.fail(new ConfigError({ message: shape }));
 			const schema = FIELD_SCHEMAS[field as keyof typeof FIELD_SCHEMAS];
 			// Two fields carry entries derived from the catalogs:
 			// `peerDependencyRules.allowedVersionsFromCatalogs` folds into

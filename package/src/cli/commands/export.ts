@@ -11,6 +11,7 @@ import type { PluginConfig } from "../../define-plugin.js";
 import { discoverOwnedPatches, withResolvedBuildPatches } from "../../patches/build.js";
 import type { PatchReconcileReport } from "../../patches/reconcile.js";
 import { reconcilePatches } from "../../patches/reconcile.js";
+import { flattenPatches, foldPatches } from "../../patches/shape.js";
 import { freeze } from "../../plugin/freeze.js";
 import { WORKSPACE_FIELDS } from "../../registry.js";
 import { resolveRootName } from "../../runtime/ctx.js";
@@ -85,10 +86,17 @@ export function runExport(opts: {
 		const rootName = resolveRootName({ dir: dirname(path) });
 		const written = writtenKeys(managed, localCfg);
 		const fileView = modernizeParsed(parsed, written);
+		// The file's patches may be a pnpm 12 section or hold `{ path, ... }`
+		// objects, which the merge below does not read. It works on the path map
+		// they flatten to, and `foldPatches` writes the result back in the file's
+		// own form, so what the plugin does not manage stays as it is.
+		const filePatches = fileView.patchedDependencies;
+		const filePaths = filePatches === undefined ? undefined : flattenPatches(filePatches);
+		const mergeView = filePaths === undefined ? fileView : { ...fileView, patchedDependencies: filePaths };
 		// The desugar of `local` and the file throws on a second-form conflict
 		// (e.g. `catalog` beside `catalogs.default`); report it, never a defect.
 		const effective = yield* Effect.try({
-			try: () => effectiveManaged(managed, localCfg, fileView, manifest, rootName),
+			try: () => effectiveManaged(managed, localCfg, mergeView, manifest, rootName),
 			catch: (e) => new ExportError({ message: Fmt.errorText(e) }),
 		});
 		// patchedDependencies is special-cased on export. This plugin's patches —
@@ -111,11 +119,18 @@ export function runExport(opts: {
 			for (const p of owned) contributed[p.key] = relative(workspaceRoot, p.absPath).split(/[\\/]/).join("/");
 		}
 		if (Object.keys(contributed).length > 0) {
-			const existing = parsed.patchedDependencies as Record<string, string> | undefined;
-			effective.patchedDependencies = { ...(existing ?? {}), ...contributed };
+			effective.patchedDependencies = { ...(filePaths ?? {}), ...contributed };
+		}
+		const patched = effective.patchedDependencies;
+		if (Predicate.isObject(patched)) {
+			effective.patchedDependencies = foldPatches(filePatches, patched as Record<string, unknown>);
 		}
 		const report: PatchReconcileReport = reconcilePatches({
-			parsedPatched: (effective.patchedDependencies as Record<string, string> | undefined) ?? {},
+			parsedPatched: Object.fromEntries(
+				Object.entries(flattenPatches(effective.patchedDependencies)).filter(
+					(entry): entry is [string, string] => typeof entry[1] === "string",
+				),
+			),
 			root: dirname(path),
 			exists: existsSync,
 		});
