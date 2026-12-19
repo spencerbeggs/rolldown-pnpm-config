@@ -67,7 +67,7 @@ export function runExport(opts: {
 	FileSystem.FileSystem | Path.Path
 > {
 	return Effect.gen(function* () {
-		const { config, localCfg, path, parsed, file, major } = yield* loadConfigAndWorkspace(
+		const { config, localCfg, path, parsed, file, target } = yield* loadConfigAndWorkspace(
 			opts,
 			(message) => new ExportError({ message }),
 		);
@@ -134,7 +134,7 @@ export function runExport(opts: {
 			root: dirname(path),
 			exists: existsSync,
 		});
-		const merged = composeFile(effective, fileView, written, major);
+		const merged = composeFile(effective, fileView, written, target);
 		// Edits over the existing source, not a re-render: unchanged lines keep
 		// their bytes and new ones take the file's own style (#280).
 		const rendered = yield* Effect.fromResult(file.writeResult(merged)).pipe(

@@ -32,7 +32,7 @@ export class PreviewError extends Data.TaggedError("PreviewError")<{ readonly me
  */
 export function runPreviewViews(opts: { configFile: string; workspacePath: string }) {
 	return Effect.gen(function* () {
-		const { config, localCfg, path, parsed, major } = yield* loadConfigAndWorkspace(
+		const { config, localCfg, path, parsed, target } = yield* loadConfigAndWorkspace(
 			opts,
 			(message) => new PreviewError({ message }),
 		);
@@ -51,7 +51,7 @@ export function runPreviewViews(opts: { configFile: string; workspacePath: strin
 					parsed,
 					manifest,
 					rootName: resolveRootName({ dir: dirname(path) }),
-					major,
+					target,
 				}),
 			catch: (e) => new PreviewError({ message: Fmt.errorText(e) }),
 		});

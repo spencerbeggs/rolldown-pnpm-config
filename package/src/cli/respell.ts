@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 
+import { sameSuccessorOf } from "../plugin/deprecations.js";
 import { SUB_KEYS, secondFormOf } from "../plugin/second-forms.js";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -56,9 +57,21 @@ function nestNamed(catalogs: unknown, file: unknown): unknown {
 }
 
 /**
+ * Whether `file` holds `setting` in its nested form; for `catalog`, whether any
+ * of its catalogs does.
+ *
+ * @internal
+ */
+export function nestsIn(file: Record<string, unknown>, setting: "overrides" | "catalog"): boolean {
+	const named = setting === "catalog" && isRecord(file.catalogs) ? Object.values(file.catalogs) : [];
+	return [file[setting], ...named].some((value) => secondFormOf(value, setting) === "nested");
+}
+
+/**
  * Give every catalog of `file` already in the nested form the prune policy, so
  * none keeps one an earlier export wrote. `catalogPrune` goes back beside them
- * for the kit, which spreads it to the catalogs that are still plain maps.
+ * for the kit, which spreads it to the catalogs that are still plain maps. The
+ * former name of `catalogPrune` goes out: pnpm ignores it beside the new one.
  *
  * @internal
  */
@@ -66,7 +79,9 @@ export function withPrunePolicy(file: Record<string, unknown>, prune: boolean): 
 	const unused = prune ? "prune" : "ignore";
 	const apply = (catalog: unknown): unknown =>
 		isRecord(catalog) && secondFormOf(catalog, "catalog") === "nested" ? { ...catalog, unused } : catalog;
-	const out: Record<string, unknown> = { ...file, catalogPrune: prune };
+	const successor = sameSuccessorOf("catalogPrune");
+	const kept = Object.entries(file).filter(([name]) => sameSuccessorOf(name) !== successor);
+	const out: Record<string, unknown> = { ...Object.fromEntries(kept), catalogPrune: prune };
 	if ("catalog" in file) out.catalog = apply(file.catalog);
 	if (isRecord(file.catalogs)) {
 		out.catalogs = Object.fromEntries(Object.entries(file.catalogs).map(([name, catalog]) => [name, apply(catalog)]));

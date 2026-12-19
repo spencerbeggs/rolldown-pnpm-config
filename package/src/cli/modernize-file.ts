@@ -12,7 +12,8 @@ import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
 import { Predicate } from "effect";
 import { FLAT_SUCCESSORS, sameSuccessorOf, topOf } from "../plugin/deprecations.js";
 import { WORKSPACE_FIELDS } from "../registry.js";
-import { respellForFile, withPrunePolicy } from "./respell.js";
+import { nestsIn, respellForFile, withPrunePolicy } from "./respell.js";
+import type { TargetPnpm } from "./target-pnpm.js";
 import { overlayWorkspace } from "./workspace-overlay.js";
 
 type Settings = Readonly<Record<string, unknown>>;
@@ -91,14 +92,18 @@ function withDefaultUnderCatalog(settings: Settings): Record<string, unknown> | 
  * A group is managed when `managed` names any of its spellings. Everything
  * else in the file, and a setting the kit refuses to convert, stays as it is.
  *
+ * @param flat - Groups to leave in the flat settings: `overrides` or `catalog`,
+ * for a pnpm that may not read their nested form.
+ *
  * @internal
  */
 export function modernizeFile(
 	merged: Record<string, unknown>,
 	managed: ReadonlySet<string>,
 	major: PnpmMajor,
+	flat: ReadonlySet<string> = new Set(),
 ): Record<string, unknown> {
-	const members = managedMembers(managed, new Set());
+	const members = managedMembers(managed, flat);
 	const settings = pick(merged, members);
 	let result = convertWhole(settings, major);
 	if (result.conversion.unconverted.some(({ reason }) => reason === "Conflict")) {
@@ -159,9 +164,11 @@ export function localDiffKeys(local: Settings | undefined): ReadonlySet<string> 
 
 /**
  * The file `export` writes and `preview` shows: the effective fields respelled
- * for the file, laid over it, then moved to the spelling `major` reads. A prune
- * policy the plugin or `local` sets applies to every catalog in the file; with
- * none, each catalog keeps its own.
+ * for the file, laid over it, then moved to the spelling `target` reads. The
+ * nested `overrides` and `catalog` forms are written only when every pnpm the
+ * repository allows reads them, or the file already uses that form; otherwise
+ * those settings stay flat. A prune policy the plugin or `local` sets applies
+ * to every catalog in the file; with none, each catalog keeps its own.
  *
  * @param effective - What `effectiveManaged` returned.
  * @param parsed - The file after {@link modernizeParsed}.
@@ -173,10 +180,18 @@ export function composeFile(
 	effective: Record<string, unknown>,
 	parsed: Record<string, unknown>,
 	written: ReadonlySet<string>,
-	major: PnpmMajor,
+	target: TargetPnpm,
 ): Record<string, unknown> {
 	const { effective: spelled, parsed: base } = respellForFile(effective, parsed);
 	const merged = overlayWorkspace(spelled, base);
 	const prune = effective.catalogPrune;
-	return modernizeFile(typeof prune === "boolean" ? withPrunePolicy(merged, prune) : merged, written, major);
+	const flat = new Set(
+		(["overrides", "catalog"] as const).filter((setting) => !target.nestedForms && !nestsIn(parsed, setting)),
+	);
+	return modernizeFile(
+		typeof prune === "boolean" ? withPrunePolicy(merged, prune) : merged,
+		written,
+		target.major,
+		flat,
+	);
 }

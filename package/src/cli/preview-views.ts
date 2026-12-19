@@ -1,6 +1,5 @@
 import type { BlockOf } from "@effected/cli-kit";
 import { PnpmWorkspaceFile } from "@effected/pnpm";
-import type { PnpmMajor } from "@effected/pnpm/settings";
 import { WORKSPACE_FIELDS } from "../registry.js";
 import type { Manifest } from "../runtime/types.js";
 import { buildDiff } from "./diff/build.js";
@@ -10,6 +9,7 @@ import { effectiveManaged, vanillaManaged } from "./effective.js";
 import { composeFile, localDiffKeys, modernizeParsed, writtenKeys } from "./modernize-file.js";
 import { flattenFilePatches, foldFilePatches } from "./patch-view.js";
 import { renderSimulated } from "./simulated-view.js";
+import type { TargetPnpm } from "./target-pnpm.js";
 
 /** The three preview views, each a `Lines` block. @internal */
 export interface PreviewViews {
@@ -32,8 +32,8 @@ export function buildPreviewViews(input: {
 	parsed: Record<string, unknown>;
 	manifest: Manifest;
 	rootName: string | undefined;
-	/** The pnpm major the repository pins. */
-	major: PnpmMajor;
+	/** The pnpm the repository pins. */
+	target: TargetPnpm;
 }): PreviewViews {
 	const meta: DiffMeta = {
 		localKeys: localDiffKeys(input.local),
@@ -44,7 +44,7 @@ export function buildPreviewViews(input: {
 	const { view } = flattenFilePatches(file);
 	const effective = effectiveManaged(input.managed, input.local, view, input.manifest, input.rootName);
 	foldFilePatches(effective, file);
-	const merged = composeFile(effective, file, written, input.major);
+	const merged = composeFile(effective, file, written, input.target);
 	const vanilla = vanillaManaged(input.managed, input.manifest, input.rootName);
 
 	const before = PnpmWorkspaceFile.canonicalize(input.parsed) as Record<string, unknown>;

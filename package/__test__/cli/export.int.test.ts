@@ -498,6 +498,85 @@ describe("runExport writes the spelling the pinned pnpm reads", () => {
 		}).pipe(provideNodeFs),
 	);
 
+	const FLAT_FILE = 'catalogs:\n  default:\n    a: "1"\n';
+	const PRUNE_AND_WARN = 'cleanupUnusedCatalogs: true, overrides: { o: "1" }, warnUnusedOverrides: false';
+	const FLAT = {
+		catalogs: { default: { a: "1" }, x: { c: "1" } },
+		catalogPrune: true,
+		overrides: { o: "1" },
+		warnUnusedOverrides: false,
+	};
+	const NESTED = {
+		catalog: { entries: { a: "1" }, unused: "prune" },
+		catalogs: { x: { c: "1" } },
+		overrides: { rules: { o: "1" }, unused: "ignore" },
+	};
+
+	it.effect.each([
+		["12.0.0", FLAT],
+		["12.23.0", FLAT],
+		[">=12.23 <13", FLAT],
+		["^13 || ^12", FLAT],
+		[null, FLAT],
+		["latest", FLAT],
+		["12.24.0", NESTED],
+		["^12.24.1", NESTED],
+		["v12.30.1", NESTED],
+	] as const)("writes the nested forms only for a minimum of 12.24 (pnpm %s)", ([pnpm, expected]) =>
+		Effect.gen(function* () {
+			const t = exportFixture(`${CATALOGS} ${PRUNE_AND_WARN}`, FLAT_FILE, pnpm);
+			expect(yield* t.export()).toEqual(expected);
+			const text = t.text();
+			yield* t.export();
+			expect(t.text()).toBe(text);
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("without a pin, nests only the setting the file already nests", () =>
+		Effect.gen(function* () {
+			const overridden = exportFixture(
+				`${CATALOGS} ${PRUNE_AND_WARN}`,
+				`${FLAT_FILE}overrides:\n  rules:\n    o: "0"\n`,
+				null,
+			);
+			const { overrides: _, warnUnusedOverrides: __, ...flat } = FLAT;
+			expect(yield* overridden.export()).toEqual({ ...flat, overrides: NESTED.overrides });
+
+			const catalogued = exportFixture(`${CATALOGS} ${PRUNE_AND_WARN}`, 'catalog:\n  entries:\n    a: "1"\n', null);
+			expect(yield* catalogued.export()).toEqual({
+				catalog: NESTED.catalog,
+				catalogs: NESTED.catalogs,
+				overrides: FLAT.overrides,
+				warnUnusedOverrides: false,
+			});
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("without a pin, still moves audit, update and sideEffectsCache", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				`${CATALOGS} auditLevel: "high", updateConfig: { ignoreDependencies: ["m"] }, sideEffectsCacheReadonly: true`,
+				"packages: []\nauditLevel: low\n",
+				null,
+			);
+			expect(yield* t.export()).toEqual({
+				packages: [],
+				catalogs: { x: { c: "1" } },
+				audit: { level: "high" },
+				update: { ignoreDeps: ["m"] },
+				sideEffectsCache: { read: true, write: false },
+			});
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("leaves no former name beside a flat catalogPrune", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(`${CATALOGS} catalogPrune: true`, "cleanupUnusedCatalogs: false\n", "12.23.0");
+			const out = yield* t.export();
+			expect(out).toEqual({ catalogs: { x: { c: "1" } }, catalogPrune: true });
+		}).pipe(provideNodeFs),
+	);
+
 	it.effect("keeps a pnpm 13 catalog's own packages and unused", () =>
 		Effect.gen(function* () {
 			const t = exportFixture(CATALOGS, 'catalogs:\n  x:\n    entries:\n      b: "1"\n    unused: prune\n', "13.0.0");

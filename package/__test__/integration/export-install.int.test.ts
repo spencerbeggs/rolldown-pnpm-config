@@ -82,6 +82,49 @@ describe("an exported file under a real pnpm 12.30.1 install", () => {
 	}, 60_000);
 });
 
+describe("a file exported for the pinned pnpm", () => {
+	const roots: string[] = [];
+	afterAll(() => {
+		for (const root of roots) rmSync(root, { recursive: true, force: true });
+	});
+
+	// pnpm reads the nested forms from 12.24.0; 12.23.0 fails on them with ERR_PNPM_INVALID_SETTING.
+	it.each([
+		["12.23.0", false],
+		["12.24.0", true],
+	])(
+		"loads on pnpm %s",
+		async (pnpm, nested) => {
+			const config = {
+				name: "probe",
+				catalogs: {},
+				overrides: { bar: "file:./vendor/bar2" },
+				warnUnusedOverrides: false,
+				cleanupUnusedCatalogs: true,
+			} as unknown as PluginConfig;
+			const ws = await createHookWorkspace(
+				config,
+				{ dependencies: { foo: "catalog:", bar: "file:./vendor/bar" } },
+				pnpm,
+			);
+			roots.push(ws.root);
+			writeLocalPackage(ws.root, "vendor/foo", "foo", "1.0.0");
+			writeLocalPackage(ws.root, "vendor/bar", "bar", "1.0.0");
+			writeLocalPackage(ws.root, "vendor/bar2", "bar", "2.0.0");
+			const workspacePath = join(ws.root, "pnpm-workspace.yaml");
+			writeFileSync(workspacePath, "packages: []\ncatalogs:\n  default:\n    foo: file:./vendor/foo\n");
+			await exportInto(ws.root, config);
+			const text = readFileSync(workspacePath, "utf8");
+			expect(/^ {2}unused: prune$/m.test(text), text).toBe(nested);
+			expect(/^ {2}rules:$/m.test(text), text).toBe(nested);
+			const result = ws.install();
+			expect(result.status, result.output).toBe(0);
+			expect(ws.lockfile()).toMatch(/overrides:\s+bar: file:\.\/vendor\/bar2/);
+		},
+		60_000,
+	);
+});
+
 describe("an exported family pin under a real install", () => {
 	let root = "";
 	afterAll(() => {
