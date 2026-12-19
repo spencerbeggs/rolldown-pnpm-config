@@ -500,9 +500,16 @@ describe("freeze on pnpm 12's second forms", () => {
 	it.effect("records every spelling that declares a pre-filled setting", () =>
 		Effect.gen(function* () {
 			const { manifest } = yield* freeze(
-				cfg({ catalogMode: "strict", catalogPrune: true, sideEffectsCache: false, sideEffectsCacheReadonly: true }),
+				cfg({
+					allowUnusedPatches: true,
+					catalogMode: "strict",
+					catalogPrune: true,
+					sideEffectsCache: false,
+					sideEffectsCacheReadonly: true,
+				}),
 			);
 			const spellings = (field: string) => manifest[field]?.options?.declaredAs;
+			expect(spellings("allowUnusedPatches")).toEqual(["allowUnusedPatches", "patchedDependencies.unused"]);
 			expect(spellings("catalogMode")).toEqual(["catalogMode", "catalog.mode"]);
 			expect(spellings("catalogPrune")).toEqual(["catalogPrune", "catalog.unused", "cleanupUnusedCatalogs"]);
 			expect(spellings("sideEffectsCache")).toEqual(["sideEffectsCache", "sideEffectsCacheReadonly"]);

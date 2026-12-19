@@ -232,6 +232,14 @@ function subKeyPathOf(field: string): string | undefined {
 }
 
 /**
+ * Sub-keys that set a setting no successor or {@link SUB_KEYS} path links them
+ * to: the kit's `hook.unset.derivedFrom` names the section, not the sub-key.
+ */
+const DERIVING_SUB_KEYS: Readonly<Partial<Record<ManagedField, string>>> = {
+	allowUnusedPatches: "patchedDependencies.unused",
+};
+
+/**
  * Every spelling a consumer can declare `field` with: its own name, the
  * sub-key that holds the same value, and each deprecated setting pnpm replaced
  * with the field, with a sub-key of it, or with that same sub-key
@@ -243,7 +251,9 @@ function spellingsOf(field: ManagedField): ReadonlyArray<string> {
 		Option.flatMap((deprecation) => deprecation.successor),
 		Option.getOrUndefined,
 	);
-	const spellings = new Set([field, subKeyPathOf(field), own].filter((path) => path !== undefined));
+	const spellings = new Set(
+		[field, subKeyPathOf(field), DERIVING_SUB_KEYS[field], own].filter((path) => path !== undefined),
+	);
 	const deprecated = Object.values(PnpmSettingsCatalog.entries).flatMap(({ name, deprecation }) => {
 		const successor = Option.getOrUndefined(Option.flatMap(deprecation, (d) => d.successor));
 		return successor !== undefined && (spellings.has(successor) || successor.startsWith(`${field}.`)) ? [name] : [];

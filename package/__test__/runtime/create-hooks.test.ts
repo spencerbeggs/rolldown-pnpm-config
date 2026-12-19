@@ -155,6 +155,17 @@ describe("createHooks over pnpm's pre-filled defaults", () => {
 		});
 
 		it.each([
+			["a section with unused", "  rules:\n    a@1.0.0: a.patch\n  unused: error\n", false],
+			["a section with only rules", "  rules:\n    a@1.0.0: a.patch\n", true],
+			["a plain map", "  a@1.0.0: a.patch\n", true],
+			["an entry with its own unused", "  a@1.0.0:\n    path: a.patch\n    unused: error\n", true],
+		])("with patchedDependencies as %s, a managed allowUnusedPatches gives %j -> %s", (_, patches, expected) => {
+			const text = `packages: []\npatchedDependencies:\n${patches}`;
+			const out = run({ allowUnusedPatches: true }, text, { allowUnusedPatches: false });
+			expect(out.allowUnusedPatches).toBe(expected);
+		});
+
+		it.each([
 			["the nested form", "catalog:\n  entries: {}\n  unused: ignore\n"],
 			["a deprecated spelling", "cleanupUnusedCatalogs: false\n"],
 		])("honours catalogPrune declared as %s", (_, text) => {
