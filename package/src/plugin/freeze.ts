@@ -1,14 +1,15 @@
 import { Fmt } from "@effected/cli-kit";
 import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
-import { Data, Effect, String as EffectString, Predicate, Schema } from "effect";
+import { Data, Effect, String as EffectString, Option, Predicate, Schema } from "effect";
 import type { CatalogDeclaration } from "../catalogs.js";
 import { normalizeCatalogs, sourceOf } from "../catalogs.js";
 import type { PluginConfig } from "../define-plugin.js";
-import { FIELD_REGISTRY, FIELD_SCHEMAS } from "../registry.js";
-import type { Base, Enforcement, Manifest } from "../runtime/types.js";
+import type { ManagedField } from "../registry.js";
+import { FIELD_REGISTRY, FIELD_SCHEMAS, declaredSourcesOf, prefilledOf } from "../registry.js";
+import type { Base, Enforcement, Manifest, ManifestOptions } from "../runtime/types.js";
 import { resolvePeerDependencyRules } from "./allowed-versions.js";
 import { contradictingOverride, mergeOverrides, resolveFamilies } from "./families.js";
-import { desugarSecondForms, isWrappedField } from "./second-forms.js";
+import { SUB_KEYS, desugarSecondForms, isWrappedField } from "./second-forms.js";
 import { syncedCatalogNames } from "./synced-catalogs.js";
 
 export { isWrappedField };
@@ -220,6 +221,46 @@ function normalizeField(input: unknown): FieldDecl {
 	return { value: input };
 }
 
+/** The section sub-key that sets `field` in pnpm 12's nested forms (`overrides.unused`), when there is one. */
+function subKeyPathOf(field: string): string | undefined {
+	for (const [section, keys] of Object.entries(SUB_KEYS)) {
+		for (const [sub, spec] of Object.entries(keys)) {
+			if (typeof spec === "object" && spec.setting === field) return `${section}.${sub}`;
+		}
+	}
+	return undefined;
+}
+
+/**
+ * Every spelling a consumer can declare `field` with: its own name, the
+ * sub-key that holds the same value, and each deprecated setting pnpm replaced
+ * with the field, with a sub-key of it, or with that same sub-key
+ * (`cleanupUnusedCatalogs` and `catalogPrune` are both now `catalog.unused`).
+ */
+function spellingsOf(field: ManagedField): ReadonlyArray<string> {
+	const own = PnpmSettingsCatalog.entries[field].deprecation.pipe(
+		Option.filter((deprecation) => deprecation.successorBehavior === "same"),
+		Option.flatMap((deprecation) => deprecation.successor),
+		Option.getOrUndefined,
+	);
+	const spellings = new Set([field, subKeyPathOf(field), own].filter((path) => path !== undefined));
+	const deprecated = Object.values(PnpmSettingsCatalog.entries).flatMap(({ name, deprecation }) => {
+		const successor = Option.getOrUndefined(Option.flatMap(deprecation, (d) => d.successor));
+		return successor !== undefined && (spellings.has(successor) || successor.startsWith(`${field}.`)) ? [name] : [];
+	});
+	return [...new Set([...spellings, ...deprecated])];
+}
+
+/**
+ * The manifest options that let the runtime tell pnpm's pre-filled default from
+ * a consumer's own value; empty for a setting pnpm does not pre-fill.
+ */
+function prefilledOptions(field: ManagedField): ManifestOptions {
+	const prefilled = prefilledOf(field);
+	if (prefilled === undefined) return {};
+	return { prefilled, declaredAs: spellingsOf(field), declaredSources: declaredSourcesOf(field) };
+}
+
 /**
  * Validate + freeze the plugin config into base data + a strategy manifest. The
  * only place Effect runs; invoked once at build time inside the plugin.
@@ -337,10 +378,11 @@ export function freeze(
 						? mergeOverrides(decl.value as Record<string, string>, generated)
 						: decl.value;
 			base[field] = yield* validateField(field, schema, value);
+			const manifestOptions = { ...decl.options, ...prefilledOptions(field as ManagedField) };
 			manifest[field] = {
 				strategy: reg.strategy,
 				enforcement: decl.enforcement ?? reg.enforcement,
-				...(decl.options ? { options: decl.options } : {}),
+				...(Object.keys(manifestOptions).length > 0 ? { options: manifestOptions } : {}),
 			};
 		}
 		// `base.catalogs` is unconditionally decoded above; a missing/invalid

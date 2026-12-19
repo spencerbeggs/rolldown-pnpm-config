@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { freeze } from "../../src/plugin/freeze.js";
+import type { ManifestOptions } from "../../src/runtime/index.js";
 import { createHooks } from "../../src/runtime/index.js";
 
 const catalogsManifest = { catalogs: { strategy: "catalogs", enforcement: "warn" as const } };
@@ -47,5 +51,116 @@ describe("createHooks", () => {
 		);
 		const out = createHooks(base, manifest, name).updateConfig({ overrides: { b: "2" } });
 		expect(out.overrides).toEqual({ a: "1", b: "2" });
+	});
+});
+
+describe("createHooks over pnpm's pre-filled defaults", () => {
+	const roots: string[] = [];
+	const tempDir = (file?: string, text?: string): string => {
+		const root = mkdtempSync(join(tmpdir(), "rpc-prefilled-"));
+		roots.push(root);
+		if (file !== undefined && text !== undefined) writeFileSync(join(root, file), text);
+		return root;
+	};
+	const workspace = (text: string): string => tempDir("pnpm-workspace.yaml", text);
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+	});
+
+	const DEDUPE: ManifestOptions = { prefilled: [false], declaredAs: ["dedupePeers"] };
+
+	/** `dedupePeers` after the hook, for a managed `true`. */
+	const dedupePeers = (
+		workspaceDir: string,
+		incoming: unknown,
+		options: ManifestOptions = DEDUPE,
+		configDir?: string,
+	) =>
+		createHooks(
+			{ dedupePeers: true },
+			{ dedupePeers: { strategy: "scalar", enforcement: "absent", options } },
+			"p",
+		).updateConfig({ workspaceDir, configDir: configDir ?? tempDir(), dedupePeers: incoming }).dedupePeers;
+
+	it.each([
+		["a file without the key", "packages: []\n", true],
+		["a file declaring the key", "dedupePeers: false\n", false],
+		["no file", undefined, true],
+		["a file that cannot be scanned", "{ packages: [] }", false],
+	])("with %s, a pre-filled false gives %j -> %s", (_, text, expected) => {
+		expect(dedupePeers(text === undefined ? tempDir() : workspace(text), false)).toBe(expected);
+	});
+
+	it("replaces an undeclared computed default whatever its value", () => {
+		const options: ManifestOptions = { prefilled: "computed", declaredAs: ["workspaceConcurrency"] };
+		const hooks = createHooks(
+			{ workspaceConcurrency: 2 },
+			{ workspaceConcurrency: { strategy: "scalar", enforcement: "absent", options } },
+			"p",
+		);
+		const run = (text: string) =>
+			hooks.updateConfig({ workspaceDir: workspace(text), workspaceConcurrency: 4 }).workspaceConcurrency;
+		expect(run("packages: []\n")).toBe(2);
+		expect(run("workspaceConcurrency: 4\n")).toBe(4);
+	});
+
+	it("keeps an undeclared value that is not the default", () => {
+		const options: ManifestOptions = { prefilled: ["isolated"], declaredAs: ["nodeLinker"] };
+		const out = createHooks(
+			{ nodeLinker: "hoisted" },
+			{ nodeLinker: { strategy: "scalar", enforcement: "absent", options } },
+			"p",
+		).updateConfig({ workspaceDir: workspace("packages: []\n"), nodeLinker: "pnp" });
+		expect(out.nodeLinker).toBe("pnp");
+	});
+
+	it.each(["PNPM_CONFIG_DEDUPE_PEERS", "pnpm_config_dedupe_peers"])("%s=false keeps the incoming false", (name) => {
+		vi.stubEnv(name, "false");
+		const dir = workspace("packages: []\n");
+		expect(dedupePeers(dir, false, { ...DEDUPE, declaredSources: ["env"] })).toBe(false);
+		expect(dedupePeers(dir, false)).toBe(true);
+	});
+
+	it("counts a key in the global config only where pnpm reads it there", () => {
+		const dir = workspace("packages: []\n");
+		const configDir = tempDir("config.yaml", "dedupePeers: false\n");
+		expect(dedupePeers(dir, false, { ...DEDUPE, declaredSources: ["global"] }, configDir)).toBe(false);
+		expect(dedupePeers(dir, false, { ...DEDUPE, declaredSources: ["env"] }, configDir)).toBe(true);
+	});
+
+	describe("through freeze", () => {
+		const run = (config: object, text: string, incoming: Record<string, unknown>) => {
+			const { base, manifest, name } = Effect.runSync(freeze({ name: "p", catalogs: {}, ...config }));
+			return createHooks(base, manifest, name).updateConfig({
+				workspaceDir: workspace(text),
+				configDir: tempDir(),
+				...incoming,
+			});
+		};
+
+		it("replaces an undeclared default list, even with an empty one, and adds to a declared one", () => {
+			const incoming = { hoistPattern: ["*"] };
+			expect(run({ hoistPattern: ["a"] }, "packages: []\n", incoming).hoistPattern).toEqual(["a"]);
+			expect(run({ hoistPattern: [] }, "packages: []\n", incoming).hoistPattern).toEqual([]);
+			expect(run({ hoistPattern: ["a"] }, 'hoistPattern: ["*"]\n', incoming).hoistPattern).toEqual(["*", "a"]);
+		});
+
+		it("does not report a pre-filled default as a security override", () => {
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+			const incoming = { trustLockfile: false, strictDepBuilds: true };
+			const out = run({ strictDepBuilds: false, trustLockfile: true }, "packages: []\n", incoming);
+			expect(out).toMatchObject({ strictDepBuilds: false, trustLockfile: true });
+			expect(warn).not.toHaveBeenCalled();
+		});
+
+		it.each([
+			["the nested form", "catalog:\n  entries: {}\n  unused: ignore\n"],
+			["a deprecated spelling", "cleanupUnusedCatalogs: false\n"],
+		])("honours catalogPrune declared as %s", (_, text) => {
+			const incoming = { catalogPrune: false };
+			expect(run({ catalogPrune: true }, text, incoming).catalogPrune).toBe(false);
+			expect(run({ catalogPrune: true }, "packages: []\n", incoming).catalogPrune).toBe(true);
+		});
 	});
 });

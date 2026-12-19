@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
-import { FIELD_REGISTRY, FIELD_SCHEMAS, MANAGED_FIELDS, WORKSPACE_FIELDS } from "../../src/registry.js";
+import { FIELD_REGISTRY, FIELD_SCHEMAS, MANAGED_FIELDS, WORKSPACE_FIELDS, prefilledOf } from "../../src/registry.js";
 import { STRATEGY_TABLE } from "../../src/runtime/strategies/table.js";
 
 /** Settings no pnpm 12 reads: phantoms, pnpm 11's, and the five build settings pnpm 12 never applies. */
@@ -50,5 +50,15 @@ describe("field policy table", () => {
 		expect(WORKSPACE_FIELDS.has("catalogs")).toBe(true);
 		expect(WORKSPACE_FIELDS.has("publicHoistPattern")).toBe(true);
 		expect(WORKSPACE_FIELDS.has("overrides")).toBe(true);
+	});
+});
+
+describe("prefilledOf", () => {
+	it("gives the fixed default, computed, or nothing", () => {
+		expect(prefilledOf("dedupePeers")).toEqual([false]);
+		expect(prefilledOf("autoInstallPeers")).toEqual([true]);
+		expect(prefilledOf("hoistPattern")).toEqual([["*"]]);
+		expect(prefilledOf("networkConcurrency")).toBe("computed");
+		expect(prefilledOf("minimumReleaseAge")).toBeUndefined();
 	});
 });

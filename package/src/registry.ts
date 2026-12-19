@@ -1,6 +1,7 @@
-import type { PnpmSettingName } from "@effected/pnpm/settings";
+import type { PnpmSetting, PnpmSettingName } from "@effected/pnpm/settings";
 import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
 import type { Schema } from "effect";
+import { Array as Arr } from "effect";
 import type { Enforcement } from "./runtime/types.js";
 
 /**
@@ -172,3 +173,35 @@ export const FIELD_SCHEMAS: Readonly<Record<ManagedField, Schema.Codec<unknown, 
 export const WORKSPACE_FIELDS: ReadonlySet<string> = new Set(
 	MANAGED_FIELDS.filter(PnpmSettingsCatalog.isWorkspaceFileSetting),
 );
+
+/** A setting's catalog entry on each major that has one, pnpm 12 first. */
+function entriesOf(field: PnpmSettingName): ReadonlyArray<PnpmSetting<unknown>> {
+	const { 12: pnpm12, 13: pnpm13 } = PnpmSettingsCatalog.byMajor;
+	const later = (pnpm13 as Readonly<Record<string, PnpmSetting<unknown> | undefined>>)[field];
+	return later === undefined ? [pnpm12[field]] : [pnpm12[field], later];
+}
+
+/**
+ * What pnpm puts in a hook's input for a setting nothing sets, on either major:
+ * the distinct fixed defaults, `"computed"` when a major works the default out
+ * per machine or project, or `undefined` when the key is simply absent.
+ *
+ * @internal
+ */
+export function prefilledOf(field: ManagedField): readonly unknown[] | "computed" | undefined {
+	const unset = entriesOf(field).map((entry) => entry.hook.unset);
+	if (unset.some(({ kind }) => kind === "computed")) return "computed";
+	const fixed = Arr.dedupe(unset.flatMap((u) => (u.kind === "fixed" ? [u.value] : [])));
+	return fixed.length > 0 ? fixed : undefined;
+}
+
+/**
+ * The sources besides `pnpm-workspace.yaml` that the runtime can check and
+ * where either major reads the setting.
+ *
+ * @internal
+ */
+export function declaredSourcesOf(field: ManagedField): ReadonlyArray<"global" | "env"> {
+	const locations = entriesOf(field).flatMap((entry) => entry.locations);
+	return (["global", "env"] as const).filter((source) => locations.includes(source));
+}

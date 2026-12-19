@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { freeze } from "../../src/plugin/freeze.js";
-import { FIELD_REGISTRY, MANAGED_FIELDS } from "../../src/registry.js";
+import type { ManagedField } from "../../src/registry.js";
+import { FIELD_REGISTRY, MANAGED_FIELDS, prefilledOf } from "../../src/registry.js";
 import { FIELD_SAMPLES } from "./fixtures/field-samples.js";
 
 describe("every managed field freezes to the value pnpm reads", () => {
@@ -17,8 +18,9 @@ describe("every managed field freezes to the value pnpm reads", () => {
 			Effect.gen(function* () {
 				const out = yield* freeze({ name: "@test/cfg", catalogs: {}, [field]: input } as never);
 				expect(out.base[field]).toEqual(expected);
-				const policy = FIELD_REGISTRY[field as keyof typeof FIELD_REGISTRY];
-				expect(out.manifest[field]).toEqual({ strategy: policy.strategy, enforcement: policy.enforcement });
+				const policy = FIELD_REGISTRY[field as ManagedField];
+				expect(out.manifest[field]).toMatchObject({ strategy: policy.strategy, enforcement: policy.enforcement });
+				expect(out.manifest[field]?.options?.prefilled).toEqual(prefilledOf(field as ManagedField));
 			}),
 		);
 	}

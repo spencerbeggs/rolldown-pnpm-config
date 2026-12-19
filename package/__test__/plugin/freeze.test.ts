@@ -289,11 +289,16 @@ describe("freeze", () => {
 			expect(out.base.minimumReleaseAge).toBe(1440);
 			expect(out.base.publicHoistPattern).toEqual(["@types/*"]);
 			expect(out.manifest.minimumReleaseAge).toEqual({ strategy: "securityMin", enforcement: "warn" });
-			expect(out.manifest.strictDepBuilds).toEqual({ strategy: "securityFlag", enforcement: "warn" });
+			expect(out.manifest.strictDepBuilds).toMatchObject({ strategy: "securityFlag", enforcement: "warn" });
 			expect(out.manifest.publicHoistPattern).toEqual({
 				strategy: "arrayUnion",
 				enforcement: "absent",
-				options: { excludeByRepo: { "my-repo": ["@x/cli"] } },
+				options: {
+					excludeByRepo: { "my-repo": ["@x/cli"] },
+					prefilled: [[]],
+					declaredAs: ["publicHoistPattern"],
+					declaredSources: ["env"],
+				},
 			});
 		}),
 	);
@@ -480,7 +485,28 @@ describe("freeze on pnpm 12's second forms", () => {
 		Effect.gen(function* () {
 			const { base, manifest } = yield* freeze(cfg({ overrides: { rules: { a: "1" }, unused: "ignore" } }));
 			expect(base.warnUnusedOverrides).toBe(false);
-			expect(manifest.warnUnusedOverrides).toEqual({ strategy: "scalar", enforcement: "absent" });
+			expect(manifest.warnUnusedOverrides).toEqual({
+				strategy: "scalar",
+				enforcement: "absent",
+				options: {
+					prefilled: [true],
+					declaredAs: ["warnUnusedOverrides", "overrides.unused"],
+					declaredSources: ["global", "env"],
+				},
+			});
+		}),
+	);
+
+	it.effect("records every spelling that declares a pre-filled setting", () =>
+		Effect.gen(function* () {
+			const { manifest } = yield* freeze(
+				cfg({ catalogMode: "strict", catalogPrune: true, sideEffectsCache: false, sideEffectsCacheReadonly: true }),
+			);
+			const spellings = (field: string) => manifest[field]?.options?.declaredAs;
+			expect(spellings("catalogMode")).toEqual(["catalogMode", "catalog.mode"]);
+			expect(spellings("catalogPrune")).toEqual(["catalogPrune", "catalog.unused", "cleanupUnusedCatalogs"]);
+			expect(spellings("sideEffectsCache")).toEqual(["sideEffectsCache", "sideEffectsCacheReadonly"]);
+			expect(spellings("sideEffectsCacheReadonly")).toEqual(["sideEffectsCacheReadonly", "sideEffectsCache.write"]);
 		}),
 	);
 
