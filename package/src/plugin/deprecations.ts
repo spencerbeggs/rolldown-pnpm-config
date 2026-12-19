@@ -9,6 +9,7 @@
  * @packageDocumentation
  */
 
+import { isDeepStrictEqual } from "node:util";
 import type { PnpmSettingConversion } from "@effected/pnpm/settings";
 import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
 import { Option } from "effect";
@@ -82,51 +83,70 @@ function warningFor(conversion: PnpmSettingConversion): string {
 }
 
 /**
+ * Run the kit over the settings in `successors` and the successors they land
+ * in, as plain values. A setting the kit takes only in part (`auditConfig`
+ * with a key pnpm does not read) is left out and the run repeated, so such a
+ * setting is converted none at all and stays as authored.
+ */
+function convert(config: Readonly<Record<string, unknown>>, successors: Map<string, string>) {
+	for (;;) {
+		const authored = new Map<string, Authored>();
+		const document: Record<string, unknown> = {};
+		for (const name of new Set([...successors.keys(), ...successors.values()])) {
+			if (config[name] === undefined) continue;
+			const field = unwrap(config[name]);
+			authored.set(name, field);
+			document[name] = field.value;
+		}
+		const result = PnpmSettingsCatalog.convertDeprecated(document, 12);
+		const partial = result.converted.filter((conversion) => Object.hasOwn(result.settings, conversion.setting));
+		if (partial.length === 0) return { authored, result };
+		for (const conversion of partial) successors.delete(conversion.setting);
+	}
+}
+
+/**
  * Move each safely convertible deprecated setting under its successor.
  *
  * @remarks
  * A setting is converted when the kit says its successor does the same thing
  * and the successor's top-level setting is managed here, other than
  * `overrides` and `catalog`, which stay flat. `peerDependencyRules` is never
- * converted: the kit reports its successor as behaving differently. A wrapped
- * field keeps its `enforcement` and other wrapper options on the successor.
- * The result carries one warning for each setting taken out.
+ * converted: the kit reports its successor as behaving differently. A setting
+ * the kit can convert only in part stays as authored, so validation names it.
+ * A wrapped field keeps its `enforcement` and other wrapper options on the
+ * successor. The result carries one warning for each setting taken out, and
+ * `origins` names, for each successor, the settings that were moved into it.
  *
  * @param config - The authored config, after the second forms are desugared.
- * @throws `Error` when a deprecated setting and its successor both set the same
- * value, or when settings that merge into one successor carry different
- * enforcement; there is no order between enforcements to pick a winner by.
+ * @throws `Error` when a deprecated setting and its successor are both set,
+ * or when settings that merge into one successor carry different enforcement
+ * or wrapper options; there is no order between them to pick a winner by.
  *
  * @internal
  */
 export function modernize(config: Readonly<Record<string, unknown>>): {
 	config: Record<string, unknown>;
 	warnings: readonly string[];
+	origins: Readonly<Record<string, readonly string[]>>;
 } {
 	const successors = new Map<string, string>();
 	for (const [setting, top] of convertibleSettings()) {
 		if (config[setting] !== undefined) successors.set(setting, top);
 	}
-	if (successors.size === 0) return { config: { ...config }, warnings: [] };
+	if (successors.size === 0) return { config: { ...config }, warnings: [], origins: {} };
 
 	// The kit sees only the settings it may convert and the successors they
-	// land in, as plain values, so nothing else in the config is judged here.
-	const authored = new Map<string, Authored>();
-	const document: Record<string, unknown> = {};
-	for (const name of new Set([...successors.keys(), ...successors.values()])) {
-		if (config[name] === undefined) continue;
-		const field = unwrap(config[name]);
-		authored.set(name, field);
-		document[name] = field.value;
-	}
-	const result = PnpmSettingsCatalog.convertDeprecated(document, 12);
+	// land in, so nothing else in the config is judged here.
+	const { authored, result } = convert(config, successors);
 
 	const out: Record<string, unknown> = { ...config };
 	const sources = new Map<string, string[]>();
 	for (const conversion of result.converted) {
 		if (conversion.outcome === "superseded") {
+			const to = conversion.to.map((path) => `\`${path}\``).join(", ");
 			throw new Error(
-				`\`${conversion.setting}\` and \`${conversion.to.join("`, `")}\` both set the same pnpm setting; keep \`${conversion.to.join("`, `")}\`.`,
+				`\`${conversion.setting}\` is ignored by pnpm when ${to} is set; move its entries into ${to} and remove \`${conversion.setting}\`.`,
 			);
 		}
 		delete out[conversion.setting];
@@ -148,7 +168,20 @@ export function modernize(config: Readonly<Record<string, unknown>>): {
 				`\`${first.name}\` (${first.field.enforcement}) and \`${clash.name}\` (${clash.field.enforcement}) are set into \`${top}\` with different enforcement; give them one enforcement, or write \`${top}\` directly.`,
 			);
 		}
-		const extras = Object.assign({}, ...parts.map((part) => part.field.extras));
+		const extras: Record<string, unknown> = {};
+		const owners = new Map<string, string>();
+		for (const part of parts) {
+			for (const [key, value] of Object.entries(part.field.extras)) {
+				const owner = owners.get(key);
+				if (owner !== undefined && !isDeepStrictEqual(extras[key], value)) {
+					throw new Error(
+						`\`${owner}\` and \`${part.name}\` are set into \`${top}\` with different ${key}; give them the same ${key}, or write \`${top}\` directly.`,
+					);
+				}
+				owners.set(key, part.name);
+				extras[key] = value;
+			}
+		}
 		const value = result.settings[top];
 		out[top] =
 			first !== undefined || Object.keys(extras).length > 0
@@ -156,5 +189,9 @@ export function modernize(config: Readonly<Record<string, unknown>>): {
 				: value;
 	}
 
-	return { config: out, warnings: result.converted.map(warningFor) };
+	return {
+		config: out,
+		warnings: result.converted.map(warningFor),
+		origins: Object.fromEntries(sources),
+	};
 }

@@ -454,6 +454,34 @@ describe("freeze on the pnpm 12 settings catalog", () => {
 		}),
 	);
 
+	it.effect("refuses an auditConfig the kit would convert only in part, naming auditConfig", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				freeze({ ...base, auditConfig: { ignoreGhsas: ["GHSA-a"], ignoreCves: ["CVE-1"] } } as never),
+			);
+			expect(error.message).toContain("Invalid auditConfig");
+			expect(error.message).toContain("audit.ignore");
+		}),
+	);
+
+	it.effect("names the deprecated setting an invalid converted value was written as", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(freeze({ ...base, auditLevel: "bad" } as never));
+			expect(error.message).toContain("Invalid audit");
+			expect(error.message).toContain("auditLevel");
+			const update = yield* Effect.flip(freeze({ ...base, updateConfig: { nope: 1 } } as never));
+			expect(update.message).toContain("updateConfig");
+		}),
+	);
+
+	it.effect("keeps the updateConfig hint for a value the kit refuses to convert", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(freeze({ ...base, updateConfig: "bad" } as never));
+			expect(error.message).toContain("Invalid updateConfig");
+			expect(error.message).toContain("write update");
+		}),
+	);
+
 	it.effect("stores a deprecated spelling under its successor and returns a warning", () =>
 		Effect.gen(function* () {
 			const out = yield* freeze({

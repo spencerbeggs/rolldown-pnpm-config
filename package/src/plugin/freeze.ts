@@ -40,13 +40,19 @@ function validateField(
 	field: string,
 	schema: Schema.Codec<unknown, unknown>,
 	value: unknown,
+	convertedFrom: ReadonlyArray<string> = [],
 ): Effect.Effect<unknown, ConfigError> {
 	return Schema.decodeUnknownEffect(schema)(value, { onExcessProperty: "error", errors: "all" }).pipe(
 		Effect.flatMap((decoded) => Schema.encodeUnknownEffect(schema)(decoded)),
 		Effect.mapError((error) => {
 			const hint = SUCCESSOR_HINTS[field];
+			// A converted value fails under the successor's name; say which setting the author wrote.
+			const from =
+				convertedFrom.length === 0
+					? ""
+					: ` (converted from deprecated ${convertedFrom.map((name) => `\`${name}\``).join(" and ")})`;
 			return new ConfigError({
-				message: `Invalid ${field}: ${Fmt.describe(error)}${hint === undefined ? "" : ` (${hint})`}`,
+				message: `Invalid ${field}${from}: ${Fmt.describe(error)}${hint === undefined ? "" : ` (${hint})`}`,
 			});
 		}),
 	);
@@ -291,7 +297,7 @@ export function freeze(
 			catch: (error) => new ConfigError({ message: Fmt.describe(error) }),
 		});
 		const config = modern.config as unknown as PluginConfig;
-		const { warnings } = modern;
+		const { warnings, origins } = modern;
 		// The directive's catalog-wide pins are gone: a family with owners scopes
 		// them, and a plain override still writes anything else.
 		if (Object.hasOwn(config, "overridesFromCatalogs")) {
@@ -391,7 +397,7 @@ export function freeze(
 					: field === "overrides" && hasGenerated && Predicate.isObject(decl.value) && !Array.isArray(decl.value)
 						? mergeOverrides(decl.value as Record<string, string>, generated)
 						: decl.value;
-			base[field] = yield* validateField(field, schema, value);
+			base[field] = yield* validateField(field, schema, value, origins[field]);
 			const manifestOptions = { ...decl.options, ...prefilledOptions(field as ManagedField) };
 			manifest[field] = {
 				strategy: reg.strategy,

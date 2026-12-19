@@ -54,6 +54,34 @@ describe("createHooks", () => {
 	});
 });
 
+describe("createHooks over a converted deprecated setting", () => {
+	const hooksFor = (config: Record<string, unknown>) => {
+		const { base, manifest, name } = Effect.runSync(freeze({ name: "@acme/cfg", catalogs: {}, ...config } as never));
+		return createHooks(base, manifest, name);
+	};
+
+	it("adds a managed auditLevel to a consumer audit that sets only ignore", () => {
+		const out = hooksFor({ auditLevel: "high" }).updateConfig({ audit: { ignore: ["GHSA-a"] } });
+		expect(out.audit).toEqual({ level: "high", ignore: ["GHSA-a"] });
+		expect(out).not.toHaveProperty("auditLevel");
+	});
+
+	it("lets the consumer's audit.level win over a managed auditLevel", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const out = hooksFor({ auditLevel: "high" }).updateConfig({ audit: { level: "low" } });
+		expect(out.audit).toEqual({ level: "low" });
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it("merges a managed updateConfig with a consumer update.ignoreDeps", () => {
+		const out = hooksFor({ updateConfig: { ignoreDependencies: ["typescript"] } }).updateConfig({
+			update: { ignoreDeps: ["eslint"] },
+		});
+		expect((out.update as { ignoreDeps: string[] }).ignoreDeps.slice().sort()).toEqual(["eslint", "typescript"]);
+		expect(out).not.toHaveProperty("updateConfig");
+	});
+});
+
 describe("createHooks over pnpm's pre-filled defaults", () => {
 	const roots: string[] = [];
 	const tempDir = (file?: string, text?: string): string => {

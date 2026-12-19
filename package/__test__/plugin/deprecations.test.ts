@@ -97,6 +97,45 @@ describe("modernize", () => {
 		expect(modernize(input).config).toEqual(input);
 	});
 
+	it("keeps a setting as authored when the kit leaves part of it behind", () => {
+		const auditConfig = { ignoreGhsas: ["GHSA-aaaa-bbbb-cccc"], ignoreCves: ["CVE-1"] };
+		const r = modernize({ auditConfig });
+		expect(r.config).toEqual({ auditConfig });
+		expect(r.warnings).toEqual([]);
+	});
+
+	it("still converts the other settings beside one it keeps", () => {
+		const auditConfig = { ignoreGhsas: ["GHSA-aaaa-bbbb-cccc"], ignoreCves: ["CVE-1"] };
+		const r = modernize({ auditLevel: "high", auditConfig });
+		expect(r.config).toEqual({ audit: { level: "high" }, auditConfig });
+		expect(r.warnings).toHaveLength(1);
+		expect(r.warnings[0]).toContain("`auditLevel`");
+	});
+
+	it("tells the author that pnpm ignores the old setting beside the new one", () => {
+		expect(() => modernize({ updateConfig: { ignoreDependencies: ["x"] }, update: { ignoreDeps: ["y"] } })).toThrow(
+			/updateConfig.*ignored.*update.*move/,
+		);
+	});
+
+	it("refuses wrapper options that differ between merged settings", () => {
+		expect(() =>
+			modernize({
+				auditLevel: { value: "high", excludeByRepo: { a: ["x"] } },
+				auditConfig: { value: { ignoreGhsas: ["g"] }, excludeByRepo: { b: ["y"] } },
+			}),
+		).toThrow(/auditLevel.*auditConfig.*excludeByRepo/);
+	});
+
+	it("keeps a wrapper option the merged settings agree on", () => {
+		const excludeByRepo = { a: ["x"] };
+		const r = modernize({
+			auditLevel: { value: "high", excludeByRepo },
+			auditConfig: { value: { ignoreGhsas: ["g"] }, excludeByRepo: { a: ["x"] } },
+		});
+		expect(r.config).toEqual({ audit: { value: { level: "high", ignore: ["g"] }, excludeByRepo } });
+	});
+
 	it("does not touch the input", () => {
 		const input = { auditLevel: "high" };
 		modernize(input);
