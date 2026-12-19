@@ -4,6 +4,7 @@ import { Range, SemVer, VersionSpecifier } from "@effected/semver";
 import { Option, Result } from "effect";
 import type { CatalogDeclaration, CatalogFamily } from "../catalogs.js";
 import { dependencyOf, sourceOf } from "../catalogs.js";
+import { yieldGenerated } from "../runtime/override-keys.js";
 
 /**
  * Every family in a config, resolved: each member package with the catalog
@@ -180,69 +181,12 @@ export function resolveFamilies(catalogs: Readonly<Record<string, CatalogDeclara
 }
 
 /**
- * The canonical spelling of an `overrides` key, so `" own>effect"` and
- * `"own>effect"` are recognised as one selector; a key pnpm cannot parse is
- * kept as written (the settings schema refuses it later).
- */
-function canonicalSelector(key: string): string {
-	const parsed = OverrideKey.parseResult(key);
-	return Result.isSuccess(parsed) ? parsed.success.format() : key;
-}
-
-/** The `parent>target` shape of a parsed `overrides` key; `parent` is absent for a global selector. */
-interface Edge {
-	readonly parent: { readonly name: string; readonly range: string | undefined } | undefined;
-	readonly target: { readonly name: string; readonly range: string | undefined };
-	readonly depType: "prod" | "optional" | "peer" | undefined;
-}
-
-/** Parse one key into its edge, or `undefined` when pnpm cannot parse it. */
-function edgeOf(key: string): Edge | undefined {
-	const parsed = OverrideKey.parseResult(key);
-	if (Result.isFailure(parsed)) return undefined;
-	const { parent, target } = parsed.success;
-	const segment = (s: typeof target) => ({ name: s.name, range: Option.getOrUndefined(s.range) });
-	return {
-		parent: Option.isSome(parent) ? segment(parent.value) : undefined,
-		target: segment(target),
-		depType: target.depType,
-	};
-}
-
-/** Whether two edges name the same parent and target packages, whatever their ranges. */
-function sameNames(a: Edge, b: Edge): boolean {
-	return a.parent?.name === b.parent?.name && a.target.name === b.target.name;
-}
-
-/** Whether two edges also agree on both segments' ranges. */
-function sameRanges(a: Edge, b: Edge): boolean {
-	return a.parent?.range === b.parent?.range && a.target.range === b.target.range;
-}
-
-/**
- * Merge the family-generated overrides under the authored ones. An authored
- * selector wins even when it spells a generated one differently: the
- * generated entry is dropped, so pnpm never sees one selector twice.
- *
- * @remarks
- * Generated keys carry `:prod`, and pnpm ranks a `:prod` selector above an
- * untyped one for the same edge. Each generated key is compared with the
- * authored keys that name the same parent and target packages:
- *
- * - An authored untyped or `:prod` key with the same ranges on both segments
- *   would lose to the generated `:prod` key, so the generated key is dropped.
- * - An authored untyped key that differs in a range on either segment would
- *   lose to it as well, and drop out of use for the edges it covers (pnpm
- *   then warns it matched nothing). The generated key is emitted untyped
- *   instead (`own>effect`), so pnpm's specificity ranking decides as before
- *   and edges outside the authored range stay pinned. The authored untyped
- *   key already rewrites the owner's peer range on the edges it covers, so
- *   the untyped generated key adds no peer rewrite that key does not have.
- * - An authored `:prod` key that differs in a range ranks level with the
- *   generated `:prod` key and pnpm picks by specificity, so the generated key
- *   stays as is.
- * - An authored `:peer` or `:optional` key names a different edge and sits
- *   beside the generated one.
+ * Merge the family-generated overrides under the authored ones. The rule is
+ * the one a consumer's overrides get at install, {@link yieldGenerated}: an
+ * authored selector wins even when it spells a generated one differently, so
+ * pnpm never sees one selector twice. Beside an authored untyped key that
+ * covers only a range, the generated key becomes untyped, and outside that
+ * range it can then rewrite the owner's declared peer range.
  *
  * @internal
  */
@@ -250,24 +194,7 @@ export function mergeOverrides(
 	authored: Readonly<Record<string, string>>,
 	generated: Readonly<Record<string, string>>,
 ): Record<string, string> {
-	const authoredSelectors = new Set(Object.keys(authored).map(canonicalSelector));
-	const authoredEdges = Object.keys(authored)
-		.map(edgeOf)
-		.filter((edge): edge is Edge => edge !== undefined && (edge.depType === undefined || edge.depType === "prod"));
-	const kept: Array<[string, string]> = [];
-	for (const [key, value] of Object.entries(generated)) {
-		if (authoredSelectors.has(canonicalSelector(key))) continue;
-		const edge = edgeOf(key);
-		if (edge === undefined) {
-			kept.push([key, value]);
-			continue;
-		}
-		const rivals = authoredEdges.filter((other) => sameNames(edge, other));
-		if (rivals.some((other) => sameRanges(edge, other))) continue;
-		const untypedRival = rivals.some((other) => other.depType === undefined);
-		kept.push([untypedRival ? key.replace(/:prod\s*$/, "") : key, value]);
-	}
-	return { ...Object.fromEntries(kept), ...authored };
+	return { ...yieldGenerated(generated, authored, Object.keys(generated)).managed, ...authored };
 }
 
 /** Whether a selector's range admits the version; a range or version that does not parse is assumed to. */

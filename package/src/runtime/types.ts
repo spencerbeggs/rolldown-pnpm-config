@@ -94,6 +94,8 @@ export interface ManifestOptions {
 	readonly declaredAs?: readonly string[];
 	/** Where pnpm reads the setting besides `pnpm-workspace.yaml`, which always counts. */
 	readonly declaredSources?: readonly ("global" | "env")[];
+	/** The `overrides` keys a catalog family generated; they give way to a consumer's key for the same edge. */
+	readonly generated?: readonly string[];
 	readonly [option: string]: unknown;
 }
 

@@ -271,6 +271,17 @@ function prefilledOptions(field: ManagedField): ManifestOptions {
 }
 
 /**
+ * The manifest option naming the `overrides` keys a family generated: those of
+ * the merged map the author did not write. The runtime and `export` let a
+ * consumer's key for the same edge replace them.
+ */
+function generatedOptions(merged: unknown, authored: unknown): ManifestOptions {
+	if (!Predicate.isObject(merged) || !Predicate.isObject(authored)) return {};
+	const generated = Object.keys(merged).filter((key) => !Object.hasOwn(authored, key));
+	return generated.length > 0 ? { generated } : {};
+}
+
+/**
  * Validate + freeze the plugin config into base data + a strategy manifest. The
  * only place Effect runs; invoked once at build time inside the plugin.
  *
@@ -409,7 +420,11 @@ export function freeze(
 						? mergeOverrides(decl.value as Record<string, string>, generated)
 						: decl.value;
 			base[field] = yield* validateField(field, schema, value, origins[field]);
-			const manifestOptions = { ...decl.options, ...prefilledOptions(field as ManagedField) };
+			const manifestOptions = {
+				...decl.options,
+				...prefilledOptions(field as ManagedField),
+				...(field === "overrides" && hasGenerated ? generatedOptions(value, decl.value) : {}),
+			};
 			manifest[field] = {
 				strategy: reg.strategy,
 				enforcement: decl.enforcement ?? reg.enforcement,

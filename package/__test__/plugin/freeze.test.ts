@@ -123,7 +123,11 @@ describe("freeze", () => {
 			});
 			// `families` is not a managed field: it leaves no trace in base or manifest.
 			expect(base).not.toHaveProperty("families");
-			expect(manifest.overrides).toEqual({ strategy: "overrides", enforcement: "warn" });
+			expect(manifest.overrides).toEqual({
+				strategy: "overrides",
+				enforcement: "warn",
+				options: { generated: ["@effected/*>effect:prod", "@effected/*>@effect/vitest:prod"] },
+			});
 		}),
 	);
 
@@ -139,7 +143,28 @@ describe("freeze", () => {
 				},
 			});
 			expect(base.overrides).toEqual({ "own>effect:prod": "4.1.7" });
-			expect(manifest.overrides).toEqual({ strategy: "overrides", enforcement: "warn" });
+			expect(manifest.overrides).toEqual({
+				strategy: "overrides",
+				enforcement: "warn",
+				options: { generated: ["own>effect:prod"] },
+			});
+		}),
+	);
+
+	it.effect("lists only the generated keys as emitted, never a :prod key the author wrote", () =>
+		Effect.gen(function* () {
+			const { base, manifest } = yield* freeze({
+				name: "@test/cfg",
+				catalogs: {
+					effected: {
+						packages: { effect: "4.1.7" },
+						families: [{ name: "effect", members: ["effect"], owners: ["own", "ranged", "hand"] }],
+					},
+				},
+				overrides: { "ranged>effect@>=4": "4.1.5", "hand>effect:prod": "4.1.5" },
+			});
+			expect(Object.keys(base.overrides as object)).toContain("hand>effect:prod");
+			expect(manifest.overrides?.options).toEqual({ generated: ["own>effect:prod", "ranged>effect"] });
 		}),
 	);
 

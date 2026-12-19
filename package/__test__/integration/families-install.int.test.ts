@@ -46,7 +46,12 @@ function config(owners: string[], overrides?: Record<string, string>): PluginCon
 	} as unknown as PluginConfig;
 }
 
-async function install(owners: string[], direct: string, overrides?: Record<string, string>) {
+async function install(
+	owners: string[],
+	direct: string,
+	overrides?: Record<string, string>,
+	consumerOverrides?: Record<string, string>,
+) {
 	const ws = await createHookWorkspace(
 		config(owners, overrides),
 		{
@@ -63,6 +68,12 @@ async function install(owners: string[], direct: string, overrides?: Record<stri
 	writePackage(ws.root, "own", "dependencies");
 	writePackage(ws.root, "other", "dependencies");
 	writePackage(ws.root, "peerer", "peerDependencies");
+	if (consumerOverrides !== undefined) {
+		writeFileSync(
+			join(ws.root, "pnpm-workspace.yaml"),
+			`packages: []\noverrides: ${JSON.stringify(consumerOverrides)}\n`,
+		);
+	}
 	const result = ws.install();
 	return { ...result, lock: ws.lockfile() };
 }
@@ -112,4 +123,19 @@ describe("family overrides under a real install", () => {
 		// The consumer's own catalog edge is not the authored selector's parent.
 		expect(lock).toMatch(/is-number:\s+specifier: catalog:fam\s+version: 6\.0\.0/);
 	}, 180_000);
+
+	it.each([
+		["an untyped", "own>is-number", true],
+		["a ranged", "own>is-number@>=6.0.0", false],
+	])(
+		"lets %s override in the consumer's own file win over the family pin",
+		async (_, key, diverges) => {
+			const { status, output, lock } = await install(["own"], "catalog:fam", undefined, { [key]: "7.0.0" });
+			expect(status, output).toBe(0);
+			expect(snapshotOf(lock, "own")).toMatch(/is-number: 7\.0\.0/);
+			expect(lock).toMatch(/is-number:\s+specifier: catalog:fam\s+version: 6\.0\.0/);
+			expect(output.includes(`overrides.${key}`), output).toBe(diverges);
+		},
+		180_000,
+	);
 });

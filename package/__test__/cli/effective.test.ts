@@ -298,3 +298,52 @@ describe("effectiveManaged named catalogs", () => {
 		});
 	});
 });
+
+describe("effectiveManaged over family-generated overrides", () => {
+	const managed = { overrides: { "own>x:prod": "6.0.0", "tar@<1": ">=1" } };
+	const manifest: Manifest = {
+		overrides: { strategy: "overrides", enforcement: "warn", options: { generated: ["own>x:prod"] } },
+	};
+	const overridesOf = (local: Record<string, unknown> | undefined, parsed: Record<string, unknown> = {}) =>
+		effectiveManaged(managed, local, parsed, manifest, undefined).overrides;
+
+	it("a local union with an untyped key replaces the generated one", () => {
+		expect(overridesOf({ overrides: { strategy: "union", value: { "own>x": "7.0.0" } } })).toEqual({
+			"own>x": "7.0.0",
+			"tar@<1": ">=1",
+		});
+	});
+
+	it("a local union with a ranged key makes the generated one untyped", () => {
+		expect(overridesOf({ overrides: { strategy: "merge", value: { "own>x@>=6": "7.0.0" } } })).toEqual({
+			"own>x": "6.0.0",
+			"own>x@>=6": "7.0.0",
+			"tar@<1": ">=1",
+		});
+	});
+
+	it("a file: entry kept from the file replaces the generated one, beside a ranged local key", () => {
+		const parsed = { overrides: { "own>x": "file:./x", gone: "1" } };
+		expect(overridesOf(undefined, parsed)).toEqual({ "own>x": "file:./x", "tar@<1": ">=1" });
+		expect(overridesOf({ overrides: { strategy: "union", value: { "own>x@>=6": "7.0.0" } } }, parsed)).toEqual({
+			"own>x": "file:./x",
+			"own>x@>=6": "7.0.0",
+			"tar@<1": ">=1",
+		});
+	});
+
+	it("a local difference naming the untyped key removes the generated one, and a ranged one changes nothing", () => {
+		expect(overridesOf({ overrides: { strategy: "difference", value: { "own>x": "" } } })).toEqual({ "tar@<1": ">=1" });
+		expect(overridesOf({ overrides: { strategy: "difference", value: { "own>x@>=6": "" } } })).toEqual(
+			managed.overrides,
+		);
+	});
+
+	it("a :prod key the author wrote by hand stays", () => {
+		const local = { overrides: { strategy: "union", value: { "own>x": "7.0.0" } } };
+		expect(effectiveManaged(managed, local, {}, {}, undefined).overrides).toEqual({
+			...managed.overrides,
+			"own>x": "7.0.0",
+		});
+	});
+});

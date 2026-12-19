@@ -54,6 +54,51 @@ describe("createHooks", () => {
 	});
 });
 
+describe("createHooks over family-generated overrides", () => {
+	const hooksFor = (name: string, version: string, overrides?: unknown) => {
+		const config = {
+			name,
+			...(overrides === undefined ? {} : { overrides }),
+			catalogs: {
+				fam: { packages: { x: version }, families: [{ name: "f", members: ["x"], owners: ["own"] }] },
+			},
+		};
+		const frozen = Effect.runSync(freeze(config as never));
+		// The payload ships as JSON in the pnpmfile.
+		const { base, manifest } = JSON.parse(JSON.stringify(frozen)) as typeof frozen;
+		return createHooks(base, manifest, name);
+	};
+
+	it("a consumer's untyped key replaces the generated pin and warns", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const out = hooksFor("@acme/a", "6.0.0").updateConfig({ overrides: { "own>x": "7.0.0" } });
+		expect(out.overrides).toEqual({ "own>x": "7.0.0" });
+		expect(warn.mock.calls.join("\n")).toContain("overrides.own>x");
+	});
+
+	it("fails the install under error enforcement", () => {
+		const hooks = hooksFor("@acme/a", "6.0.0", { value: {}, enforcement: "error" });
+		expect(() => hooks.updateConfig({ overrides: { "own>x": "7.0.0" } })).toThrow(/own>x/);
+	});
+
+	it("keeps a :prod key the author wrote by hand", () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const out = hooksFor("@acme/a", "6.0.0", { "own>x:prod": "5.0.0" }).updateConfig({
+			overrides: { "own>x": "7.0.0" },
+		});
+		expect(out.overrides).toEqual({ "own>x:prod": "5.0.0", "own>x": "7.0.0" });
+	});
+
+	it("lets the consumer win through a chain of two plugins, and the first plugin win without one", () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const chain = (overrides: Record<string, string>) =>
+			hooksFor("@acme/b", "6.1.0").updateConfig(hooksFor("@acme/a", "6.0.0").updateConfig({ overrides })).overrides;
+		expect(chain({ "own>x": "7.0.0" })).toEqual({ "own>x": "7.0.0" });
+		expect(chain({ "own>x@>=6": "7.0.0" })).toEqual({ "own>x": "6.0.0", "own>x@>=6": "7.0.0" });
+		expect(chain({ "own>x:peer": "*" })).toEqual({ "own>x:prod": "6.0.0", "own>x:peer": "*" });
+	});
+});
+
 describe("createHooks over a converted deprecated setting", () => {
 	const hooksFor = (config: Record<string, unknown>) => {
 		const { base, manifest, name } = Effect.runSync(freeze({ name: "@acme/cfg", catalogs: {}, ...config } as never));

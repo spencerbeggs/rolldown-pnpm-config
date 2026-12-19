@@ -164,8 +164,9 @@ export function effectiveManaged(
 	const keepFileFields = [...UNION_EXPORT_FIELDS, ...MAP_EXPORT_FIELDS].filter((f) => f in out || f in flatParsed);
 	const localFields = Object.keys(flatLocal ?? {}).filter((f) => WORKSPACE_FIELDS.has(f));
 	const fields = new Set<string>(["overrides", ...keepFileFields, ...localFields]);
+	const generated = manifest.overrides?.options?.generated;
 	for (const field of fields) {
-		const next = applyLocalDirective(out[field], flatLocal?.[field], flatParsed[field], field);
+		const next = applyLocalDirective(out[field], flatLocal?.[field], flatParsed[field], field, generated);
 		if (next === undefined) delete out[field];
 		else out[field] = next;
 	}

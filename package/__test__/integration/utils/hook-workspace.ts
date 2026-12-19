@@ -13,9 +13,15 @@ const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const builtRuntime = join(pkgRoot, "dist", "prod", "npm", "pkg", "runtime.js");
 
 /** Write a `file:` package (a folder with a package.json) under `root`. */
-export function writeLocalPackage(root: string, dir: string, name: string, version: string): void {
+export function writeLocalPackage(
+	root: string,
+	dir: string,
+	name: string,
+	version: string,
+	dependencies: Record<string, string> = {},
+): void {
 	mkdirSync(join(root, dir), { recursive: true });
-	writeFileSync(join(root, dir, "package.json"), JSON.stringify({ name, version }));
+	writeFileSync(join(root, dir, "package.json"), JSON.stringify({ name, version, dependencies }));
 }
 
 export interface HookWorkspace {

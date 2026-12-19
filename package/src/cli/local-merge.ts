@@ -1,6 +1,7 @@
 import { Array as Arr, Predicate } from "effect";
 import { isLocalDirective } from "../local-directive.js";
 import { FIELD_REGISTRY } from "../registry.js";
+import { yieldGenerated } from "../runtime/override-keys.js";
 import { sectionMerge, unionRecord } from "../runtime/strategies/arrays.js";
 import { mapChildWins } from "../runtime/strategies/maps.js";
 import type { Strategy } from "../runtime/types.js";
@@ -93,15 +94,54 @@ function unionFile(value: unknown, parsed: unknown): unknown {
 	return combine(value, parsed, "union");
 }
 
+/** The entries of the file's `overrides` whose value uses one of `protocols`. */
+function preservedOverrides(parsed: unknown, protocols: readonly string[]): Record<string, unknown> {
+	if (!isMap(parsed)) return {};
+	return Object.fromEntries(
+		Object.entries(parsed).filter(([, v]) => typeof v === "string" && protocols.some((p) => v.startsWith(`${p}:`))),
+	);
+}
+
+/**
+ * The managed `overrides` with the family-generated keys giving way, as they do
+ * at install, to what `local` adds and what is kept from the file. A key a
+ * `difference` names removes the generated key for its edge, however spelled.
+ */
+function yieldOverrides(
+	managed: unknown,
+	value: unknown,
+	strategy: "union" | "difference" | undefined,
+	preserved: Record<string, unknown>,
+	generated: readonly string[],
+): unknown {
+	if (!isMap(managed)) return managed;
+	let out = managed;
+	if (strategy === "difference" && isMap(value)) {
+		for (const key of Object.keys(value)) {
+			const yielded = yieldGenerated(out, { [key]: "" }, generated);
+			if (yielded.replaced.length > 0) out = yielded.managed;
+		}
+	}
+	const added = strategy === "union" && isMap(value) ? value : {};
+	return yieldGenerated(out, { ...added, ...preserved }, generated).managed;
+}
+
 /**
  * Compute the effective value of one field from the managed value, the
  * `config.local[field]` directive (or bare value / undefined), and the parsed
  * existing-file value. For `overrides`, file-protocol entries are preserved
- * from `parsed` (default list unless the directive sets `preserve`).
+ * from `parsed` (default list unless the directive sets `preserve`), and the
+ * `generated` keys give way to a `local` or preserved key for the same edge.
  *
  * @internal
  */
-export function applyLocalDirective(managed: unknown, raw: unknown, parsed: unknown, field: string): unknown {
+export function applyLocalDirective(
+	managedInput: unknown,
+	raw: unknown,
+	parsed: unknown,
+	field: string,
+	generated: readonly string[] = [],
+): unknown {
 	const directive = isLocalDirective(raw)
 		? (raw as {
 				preserve?: readonly string[];
@@ -110,9 +150,16 @@ export function applyLocalDirective(managed: unknown, raw: unknown, parsed: unkn
 			})
 		: { value: raw };
 
+	const strat = directive.strategy === "merge" ? "union" : directive.strategy;
+	const preserved =
+		field === "overrides" ? preservedOverrides(parsed, directive.preserve ?? DEFAULT_PRESERVE) : undefined;
+	const managed =
+		preserved === undefined
+			? managedInput
+			: yieldOverrides(managedInput, directive.value, strat === "rewrite" ? undefined : strat, preserved, generated);
+
 	// 1. base value: overwrite / union / difference / merge / rewrite-passthrough
 	let result: unknown;
-	const strat = directive.strategy === "merge" ? "union" : directive.strategy;
 	if (strat && strat !== "rewrite" && directive.value !== undefined) {
 		result = combine(managed, directive.value, strat);
 	} else if (directive.value !== undefined && directive.strategy !== "rewrite") {
@@ -149,16 +196,10 @@ export function applyLocalDirective(managed: unknown, raw: unknown, parsed: unkn
 	}
 
 	// 2. preserve (overrides only)
-	if (field === "overrides") {
+	if (preserved !== undefined) {
 		// Neither side gives a value, so the file's own map stays whole.
 		if (result === undefined) return undefined;
-		const protocols = directive.preserve ?? DEFAULT_PRESERVE;
-		const base: Record<string, unknown> = Predicate.isObject(result) ? { ...result } : {};
-		if (Predicate.isObject(parsed)) {
-			for (const [k, val] of Object.entries(parsed)) {
-				if (typeof val === "string" && protocols.some((p) => val.startsWith(`${p}:`))) base[k] = val;
-			}
-		}
+		const base: Record<string, unknown> = { ...(Predicate.isObject(result) ? result : {}), ...preserved };
 		if (Object.keys(base).length === 0 && managed === undefined) return undefined;
 		return base;
 	}
