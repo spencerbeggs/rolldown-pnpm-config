@@ -7,7 +7,7 @@ resource: ../../package/src/define-plugin.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: define-plugin-ts
     resource: ../../package/src/define-plugin.ts
@@ -17,7 +17,7 @@ sources:
     resource: ../../package/src/cli/modernize-local.ts
 x-okfit-integrity:
   generated:
-    body: 4c2e8e486c3f28b7
+    body: 5919d669cc0f4df9
 ---
 
 # LocalDirective
@@ -102,6 +102,9 @@ Further steps follow:
   `DEFAULT_PRESERVE = ["file", "link", "workspace", "portal"]` when
   absent. When neither the plugin nor the directive gives `overrides` a value,
   the file's own map is left whole.[^local-merge-ts]
+- **Generated family overrides give way.** A `union` value and a preserved
+  entry replace a family's generated key for the same edge, whether or not they
+  carry `:prod`; a `difference` that names the edge removes it.[^local-merge-ts]
 
 ## Deprecated keys
 

@@ -125,7 +125,8 @@ catalogs: {
   consumer's own `catalog:<name>` dependency. A member under the owner's
   `optionalDependencies` or `devDependencies` is not pinned, and nothing is
   pinned graph-wide. An authored untyped or `:prod` key for the same owner and
-  member, with the same ranges, replaces the generated one.
+  member, with the same ranges, replaces the generated one, and so does a
+  consumer's own key at install.
 - `upgrade --yes` and `--check` skip members; `--check` lists a newer member
   as informational and still exits 0. A member's peer is skipped with it: a
   family's peers re-derive only on a `--family` run. `upgrade --yes --family <name>`
@@ -177,7 +178,7 @@ Read-only forms are fine: `pnpm:preview`, `upgrade --check`,
 `pnpm-workspace.yaml` already uses (flat `catalog`, nested `catalog` with
 sub-keys, or `catalogs.default`; neither: `catalogs.default`), never both.
 Nested `overrides` in the file stays nested. A managed prune policy changes
-this: see "Deprecated settings and pnpm 13" in
+this for a pinned pnpm of 12.24 or later: see "Deprecated settings and pnpm 13" in
 [options.md](options.md). The default catalog merges per
 package with the file's own entries: the managed value wins on a shared key,
 and entries only the file holds stay. Named catalogs merge the same way, as

@@ -7,7 +7,7 @@ resource: ../../package/src/cli/commands/export.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: export-ts
     resource: ../../package/src/cli/commands/export.ts
@@ -19,11 +19,11 @@ sources:
     resource: ../../package/src/cli/effective.ts
   - id: modernize-file-ts
     resource: ../../package/src/cli/modernize-file.ts
-  - id: target-major-ts
-    resource: ../../package/src/cli/target-major.ts
+  - id: target-pnpm-ts
+    resource: ../../package/src/cli/target-pnpm.ts
 x-okfit-integrity:
   generated:
-    body: d73bd9ed6ba15ec9
+    body: 1af555e772a17fba
 ---
 
 # export and preview commands
@@ -68,21 +68,25 @@ key that is not a pnpm setting never reach `pnpm-workspace.yaml`, in the
 write or in the dry-run diff. `overrides` still always runs, so its
 file-protocol entries are preserved with no `local` at all. With no managed
 `overrides` and no value for it in `local`, the file's own map is kept
-whole.[^effective-ts]
+whole.[^effective-ts] A value from `local` and a preserved entry replace a
+family's generated override for the same edge, or make it untyped, by the rule
+in [catalog families](../decisions/catalog-families.md). A `difference` that
+names the edge untyped or with `:prod` removes the generated key.[^local-merge-ts]
 
-## Spelling by pnpm major
+## Spelling by pnpm version
 
 `export` and `preview` write the spelling the repository's pinned pnpm reads.
-The major comes from the `package.json` beside the workspace file:
+It comes from the `package.json` beside the workspace file:
 `devEngines.packageManager`, then `packageManager`, taking the lowest version a
-range allows. It is 13 when that is 13 or later, and 12 otherwise or with no
-pin.[^target-major-ts]
+range allows. A `devEngines` version with no lowest one (`latest`, `<14`) is
+skipped. The major is 13 when that version is 13 or later, and 12 otherwise or
+with no pin.[^target-pnpm-ts]
 
 Settings that hold one thing in several spellings form a group. A group is
 written in its current spelling when the plugin or `local` manages any member
 of it; every other group keeps the file's spelling:[^modernize-file-ts]
 
-| group | pnpm 12 | pnpm 13 |
+| group | pnpm 12, from 12.24 | pnpm 13 |
 | --- | --- | --- |
 | `auditLevel`, `auditConfig` | `audit` | `audit` |
 | `updateConfig` | `update` | `update` |
@@ -90,13 +94,19 @@ of it; every other group keeps the file's spelling:[^modernize-file-ts]
 | `warnUnusedOverrides` | `overrides: { rules, unused }` | `overrides: { rules, unused }` |
 | `catalogPrune`, `cleanupUnusedCatalogs` | `catalog: { entries, unused }` | `catalogs.<name>: { entries, unused }` |
 
+The nested `overrides` and `catalog` forms need 12.24.0: an earlier pnpm refuses
+the file with `ERR_PNPM_INVALID_SETTING`. When the lowest pnpm allowed is
+earlier, or there is no pin, `overrides`, `warnUnusedOverrides`, the catalogs
+and `catalogPrune` stay flat, except for a setting the file already
+nests.[^modernize-file-ts][^target-pnpm-ts]
+
 - The file's deprecated spellings are converted before the merge, so a file's
   `updateConfig.ignoreDependencies` joins a managed ignore list.
 - A setting that converts only in part (`auditConfig` with `ignoreCves`) stays
   whole in the file; the part pnpm reads also goes to `audit`.
 - An `updateConfig` beside `update`, which pnpm ignores, is removed.
 - A managed or `local` prune policy is written on every catalog in the file. On
-  pnpm 12 a `catalogs.default` moves to `catalog`, the one place that holds
+  pnpm 12, from 12.24, a `catalogs.default` moves to `catalog`, the one place that holds
   the policy. When the plugin stops setting a policy, an `unused` an earlier
   export wrote stays.
 
@@ -151,7 +161,7 @@ from the same pipeline.
 `pnpm-workspace.yaml` already uses: flat `catalog`, nested `catalog` with
 sub-keys, or `catalogs.default`; when the file has neither it writes
 `catalogs.default`, and it never writes both. A prune policy overrides this
-(see [spelling by pnpm major](#spelling-by-pnpm-major)). A named catalog the
+(see [spelling by pnpm version](#spelling-by-pnpm-version)). A named catalog the
 file holds as `{ entries, unused }` stays in that form. Nested `overrides` in the file
 stays nested (`rules`, `unused`). The default catalog merges per package with
 the file's own entries: the managed value wins on a shared key and entries only
@@ -202,4 +212,4 @@ from the directory the CLI was invoked in.[^export-ts][^preview-ts]
 [^local-merge-ts]: local-merge-ts
 [^effective-ts]: effective-ts
 [^modernize-file-ts]: modernize-file-ts
-[^target-major-ts]: target-major-ts
+[^target-pnpm-ts]: target-pnpm-ts

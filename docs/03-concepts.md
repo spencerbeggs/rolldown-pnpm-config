@@ -80,6 +80,8 @@ Each owner glob adds one pnpm override per member, `"<owner>><member>:prod": "<v
 
 Authored `overrides` merge with the generated ones. An authored key for the same owner and member, untyped or with `:prod`, replaces the generated one when its ranges are the same too. An authored untyped key that adds a version range to either side, such as `"@acme/*@2>effect"`, applies inside that range. The generated key is then written without `:prod`, so pnpm ranks the two by how specific they are. Outside your range the generated key still pins the member, and it can then also rewrite that owner's peer range.
 
+A consuming repo's own `overrides` follow the same rule at install, and so do the overrides `export` takes from `local`. A repo that writes `"@acme/widget>effect"` over a generated `"@acme/widget>effect:prod"` gets its own version and the usual divergence warning. The rule covers generated keys only: a `:prod` key you write yourself stays, and pnpm ranks it above an untyped one.
+
 The earlier `overridesFromCatalogs` directive is gone; a config that sets it fails the build. Declare a family with `owners`, or write `overrides`, instead.
 
 ## Enforcement: absent, warn, error
@@ -100,12 +102,20 @@ pnpm gives the hook its own default for many settings, in the same form as a val
 - pnpm's global `config.yaml`, for a setting pnpm reads there
 - a `pnpm_config_*` environment variable, for a setting pnpm reads there
 
-Any spelling counts: `sideEffectsCacheReadonly` declares `sideEffectsCache`, and `catalog.mode` declares `catalogMode`. An empty managed list also replaces a default.
+Any spelling counts: `sideEffectsCacheReadonly` declares `sideEffectsCache`, and `catalog.mode` declares `catalogMode`.
+A managed list replaces pnpm's default list; it is not added to it. An empty list replaces it too. `hoistPattern: ["*eslint*"]` drops pnpm's `*`, and `gitShallowHosts: ["git.acme.com"]` drops `github.com` and the other default hosts. Include the defaults you want to keep:
+
+```ts
+gitShallowHosts: ["github.com", "gitlab.com", "git.acme.com"],
+```
+
+A list the repo declares itself is still merged with the managed one.
 
 Some cases behave differently:
 
 - **Command-line flags.** A hook cannot see flags. A flag set to anything but pnpm's default wins. A flag that repeats the default loses to the managed value.
 - **Defaults pnpm computes.** pnpm works out `networkConcurrency`, `workspaceConcurrency` and `virtualStoreDirMaxLength` itself, so their defaults look the same as a flag. The hook never replaces them. Managed values for these three apply only through [`export`](./06-exporting.md).
+- **Two plugins that manage one setting.** The first plugin's value normally wins. When that value is pnpm's own default, the second plugin cannot tell it from a default nobody set, so the second plugin's value wins.
 - **A `pnpm-workspace.yaml` the hook cannot scan.** The hook reads the file line by line, without a YAML parser. With a flow-style root (`{ ... }`), a `<<` merge key at the root, an `include` key or several documents, it keeps every value pnpm hands it.
 
 ### Two kinds of divergence

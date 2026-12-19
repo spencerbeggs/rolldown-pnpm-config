@@ -170,14 +170,14 @@ pnpm 12 deprecates these settings and pnpm 13 does not read them. A config that 
 | `dedupePeers` | absent | nothing; pnpm 12 suggests `lockfile: { format: "v13" }` when it was `true` | keeps it |
 | `dedupePeerDependents` | absent | nothing | keeps it; `false` does not warn |
 
-A setting the build keeps still applies on pnpm 12.
+A setting the build keeps still applies on pnpm 12. A managed `sideEffectsCacheReadonly: true` needs pnpm 12.1 or later, because pnpm 12.0 refuses the object it is converted to.
 
 The bundler prints the warnings at build, and `export` prints them too. `preview`, `upgrade` and `sync` do not. A bundler option such as tsdown's `failOnWarn` makes them fail the build.
 
 Some configs are refused because it is not clear which value you mean:
 
 - The same thing set in both spellings, such as `auditLevel` beside `audit.level`. `auditLevel` beside an `audit` that sets only `ignore` is fine.
-- Settings that merge into one, such as `auditLevel` and `auditConfig`, with different `enforcement`.
+- Settings that merge into one, such as `auditLevel` and `auditConfig`, with different `enforcement` or `excludeByRepo`.
 - An `auditConfig` key pnpm does not read, such as `ignoreCves`. Write GitHub advisory IDs under `audit.ignore`.
 
 `update.ignoreDeps` and `audit.ignore` are lists, so a consuming repo's own entries are added to the managed ones.
@@ -190,7 +190,7 @@ The emitted pnpmfile works on pnpm 13 for the settings pnpm 13 reads. These part
 - `overrides.unused`. A hook cannot set it on pnpm 13. `export` writes it to `pnpm-workspace.yaml`, where pnpm 13 reads it.
 - `catalog.unused`. pnpm 13 prunes catalogs by the policy in the workspace file only, so pruning also needs `export`.
 
-`export` writes the spelling the repo's pinned pnpm reads. See [which spelling export writes](./06-exporting.md#which-spelling-export-writes).
+`export` writes the spelling the repo's pinned pnpm reads, and the nested forms only for a pin of 12.24 or later. See [which spelling export writes](./06-exporting.md#which-spelling-export-writes).
 
 ## Unsupported settings
 

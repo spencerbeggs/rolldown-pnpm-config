@@ -6,7 +6,7 @@ status: draft
 resource: ../../package/src/plugin/families.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: families
     resource: ../../package/src/plugin/families.ts
@@ -14,7 +14,7 @@ sources:
     resource: ../../package/__test__/integration/families-install.int.test.ts
 x-okfit-integrity:
   generated:
-    body: 670e646548d2e435
+    body: 3e840c3b4244fb8b
 ---
 
 # owner
@@ -42,7 +42,8 @@ edges from packages matching the owner into the member, and nothing else:
 The owner side carries no version, so it follows whatever version `sync`
 moves the owner to. An authored untyped or `:prod` key with the same
 parent and target replaces the generated one; an authored untyped key with a
-different range on either side makes the generated key untyped. See
+different range on either side makes the generated key untyped. A consumer's
+key at install follows the same rule. See
 [catalog families](../decisions/catalog-families.md).
 
 [^families]: `package/src/plugin/families.ts`

@@ -68,7 +68,10 @@ alone, does not pin a member under `optionalDependencies` or
 with the same parent, target and ranges replaces the generated one. An authored untyped
 key with a different range on either side (`"@acme/*@2>effect"`) makes the
 generated key untyped, so pnpm ranks the two by specificity; outside the
-authored range that owner's peer range can then be rewritten. A global
+authored range that owner's peer range can then be rewritten. A consumer's
+`overrides` at install, and `local` or kept file entries on export, replace a
+generated key by the same rule; a `:prod` key the author wrote stays as
+written. A global
 authored selector (no parent) on a member must equal the member's exact
 version, or the build fails; a parent-scoped one (`<parent>><member>`) always
 builds. `upgrade --yes` and `--check` skip members unless `--family <name>`
@@ -142,21 +145,25 @@ the replacement in new configs:
 | `peerDependencyRules` | `overrides` with `:peer`, which behaves differently | keeps, warns; never converted |
 | `dedupePeers`, `dedupePeerDependents` | remove it | keeps, warns (not for `dedupePeerDependents: false`) |
 
-A kept setting still applies on pnpm 12. These fail the build: one key in both
+A kept setting still applies on pnpm 12. A managed `sideEffectsCacheReadonly`
+needs pnpm 12.1 or later: 12.0 refuses the converted object. These fail the build: one key in both
 spellings (`auditLevel` beside `audit.level`), settings that merge with
-different `enforcement`, and an `auditConfig` key with no successor
+different `enforcement` or `excludeByRepo`, and an `auditConfig` key with no successor
 (`ignoreCves`). Only the build and `export` print the warnings; a bundler's
 `failOnWarn` makes them fatal.
 
 On pnpm 13 a hook cannot set `overrides.unused` or `catalog.unused`; both apply
-there only through `export`. `export` writes for the pnpm major the root
+there only through `export`. `export` writes for the pnpm the root
 `package.json` pins (`devEngines.packageManager`, then `packageManager`, the
-lowest version of a range; 12 with neither). For settings the plugin or `local`
-manages it writes `audit`, `update`, `sideEffectsCache` and
-`overrides: { rules, unused }`. A prune policy goes in
+lowest version of a range; a version with no lowest one, such as `latest`, is
+skipped). For settings the plugin or `local` manages it writes `audit`, `update`
+and `sideEffectsCache`. With a lowest pnpm of 12.24 or later it also writes
+`overrides: { rules, unused }`, and a prune policy as
 `catalog: { entries, unused }` on 12 and in every catalog as
-`catalogs.<name>: { entries, unused }` on 13. Settings nobody manages keep their
-spelling. `local` may use a deprecated key, but not beside its successor.
+`catalogs.<name>: { entries, unused }` on 13. For an earlier pnpm, which cannot
+read those forms, or with no pin, it keeps `overrides`, `warnUnusedOverrides`
+and `catalogPrune` flat, unless the file already nests that setting. Settings
+nobody manages keep their spelling. `local` may use a deprecated key, but not beside its successor.
 
 ### `sync`
 
@@ -307,6 +314,10 @@ declares it, deprecated ones and sub-keys included. A command-line flag that
 repeats the default loses to the managed value; any other flag wins.
 `networkConcurrency`, `workspaceConcurrency` and `virtualStoreDirMaxLength` have
 computed defaults, so their managed values apply only through `export`. A
+managed list replaces pnpm's default list, so include the defaults to keep:
+`hoistPattern: ["*eslint*"]` drops `*`, and `gitShallowHosts: ["git.acme.com"]`
+drops `github.com` and the rest. When two plugins manage one setting and the
+first sets pnpm's default, the later plugin's value wins. A
 `pnpm-workspace.yaml` with a flow-style root, a root `<<`, an `include` or
 several documents keeps every incoming value.
 
@@ -317,7 +328,7 @@ several documents keeps every incoming value.
 | `arrayUnion` | Union of both lists, deduped and sorted. Quiet |
 | `arrayRecordUnion` | Per-key union of string-array records, sorted, empty keys dropped. Quiet |
 | `sectionMerge` | List-valued keys union like `arrayUnion`; any other key is `local ?? managed`. Quiet |
-| `overrides` | Local wins per key; a differing key is an override divergence |
+| `overrides` | Local wins per key; a differing key is an override divergence. A family's generated key also gives way to a local key for the same edge |
 | `peerDependencyRules` | `allowedVersions` like `overrides`; `ignoreMissing` and `allowAny` union |
 | `catalogs` | Each catalog merged, local wins per package, with override divergences. A local change that names one version re-derives `<name>:exact`; `<name>:peers` keeps its managed value |
 | `securityFlag` | `local ?? managed`; diverges when local sets `false` over a managed `true` |

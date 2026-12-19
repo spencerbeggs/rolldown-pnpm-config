@@ -7,7 +7,7 @@ x-okfit-kind: config
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:45:49Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: descriptors
     resource: ../../package/src/registry.ts
@@ -19,7 +19,7 @@ tags:
   - architecture
 x-okfit-integrity:
   generated:
-    body: 90967cf861222d52
+    body: ec521e6fd89a1095
 ---
 
 # Managed pnpm fields
@@ -47,7 +47,7 @@ and it is neither `overrides` nor `catalog`, which the hook must return flat.
 | `auditLevel` | `audit.level` | converted |
 | `auditConfig` | `audit.ignore` | converted |
 | `updateConfig` | `update` | converted |
-| `sideEffectsCacheReadonly` | `sideEffectsCache.write` | `true` converted, `false` removed |
+| `sideEffectsCacheReadonly` | `sideEffectsCache.write` | `true` converted, `false` removed; needs pnpm 12.1, since 12.0 refuses the object |
 | `warnUnusedOverrides` | `overrides.unused`, which on pnpm 13 applies only through `export` | kept |
 | `catalogPrune`, `cleanupUnusedCatalogs` | `catalog.unused`, which on pnpm 13 applies only through `export` | kept |
 | `ignoredOptionalDependencies` | `overrides` with `:optional` | kept |
@@ -60,7 +60,7 @@ ignore list adds to the managed one. The strategy shown for a converted field
 below is its own policy row, which a build does not reach unless the value
 fails to convert. A wrapper's `enforcement` moves with the value. The build
 fails when one key is set in both spellings, when two fields that merge carry
-different `enforcement`, and when `auditConfig` holds a key with no successor
+different `enforcement` or `excludeByRepo`, and when `auditConfig` holds a key with no successor
 (`ignoreCves`). What pnpm 13 cannot take from a hook is in
 [pnpm 13 hook settings](../limitations/pnpm-13-hook-settings.md).
 
@@ -128,7 +128,7 @@ sub-key together with its twin fails the build.
 `"<owner>><member>:prod": "<version>"` entry per owner glob and exact-version
 member, and merges the authored `overrides` over the result. An authored
 untyped or `:prod` key with the same parent, target and ranges replaces the
-generated one. Each pins the owner's regular dependencies only, leaves its declared peer
+generated one, and so does a consumer's. Each pins the owner's regular dependencies only, leaves its declared peer
 range alone, and no family entry is global. Layered on by `package/src/plugin/families.ts`; the policy row is
 unchanged. The earlier `overridesFromCatalogs` directive fails the build
 (see [catalog families](../decisions/catalog-families.md)).

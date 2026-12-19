@@ -7,7 +7,7 @@ x-okfit-kind: package
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: plugin-index
     resource: ../../package/src/plugin/index.ts
@@ -21,7 +21,7 @@ sources:
     resource: ../../package/src/plugin/deprecations.ts
 x-okfit-integrity:
   generated:
-    body: fa0e17ee4416cf9d
+    body: fd0f6ea2a17ee950
 ---
 
 # Plugin engine
@@ -95,7 +95,9 @@ family only, with family names unique across the config, and emits one
 field when none was authored. It drops a generated key when an authored
 untyped or `:prod` key names the same parent and target with the same ranges,
 and emits it untyped when an authored untyped key differs in a range, so
-pnpm's specificity ranking decides.[^families] The served catalogs are
+pnpm's specificity ranking decides.[^families] The rule is the runtime's
+`yieldGenerated`, and `freeze` lists the keys that stay generated in the
+manifest's `generated` option so a consumer's overrides get it too. The served catalogs are
 never rewritten: members are exact by rule. `freeze` refuses
 `overridesFromCatalogs` and the earlier entry keys (`range`, an entry-level
 `strategy`, `source: "registry"`), each naming its replacement, and refuses

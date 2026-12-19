@@ -9,7 +9,7 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: families
     resource: ../../package/src/plugin/families.ts
@@ -31,7 +31,7 @@ sources:
     last_modified: 2026-12-18T00:00:00Z
 x-okfit-integrity:
   generated:
-    body: 3d2b81f638c460ac
+    body: 4c5f5d5a2d305c70
   verified:
     by: human:spencer
     at: 2026-12-03T19:16:36Z
@@ -113,7 +113,10 @@ owners? }`, resolved at build time by `resolveFamilies`:[^families][^catalogs]
   an untyped key, so an authored untyped key with a different range on either
   side would lose on the edges it covers. The generated key is then written
   untyped, and pnpm's specificity ranking decides. Outside the authored range
-  that owner's peer range can then be rewritten.[^families] With only
+  that owner's peer range can then be rewritten.[^families] A consumer's
+  overrides at install, and `local` or preserved entries on export, meet the
+  generated keys by the same rule, so the consumer still wins as everywhere
+  else. A `:prod` key the author wrote is managed as written. With only
   generated entries, `overrides` still
   materializes.[^freeze] An authored override cannot contradict a family,
   though: a global selector (no parent) whose target is a member and whose
@@ -192,7 +195,8 @@ owners? }`, resolved at build time by `resolveFamilies`:[^families][^catalogs]
 - **The default catalog takes families only through `catalogs.default`**,
   because pnpm's `catalog` setting has no `families` key.
 - The runtime gets no new strategy: families compile to ordinary `overrides`
-  at build time.
+  at build time. The manifest lists the generated keys, so the `overrides`
+  strategy can let a consumer's key replace them.
 
 [^families]: `package/src/plugin/families.ts`
 [^catalogs]: `package/src/catalogs.ts`

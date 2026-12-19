@@ -7,7 +7,7 @@ x-okfit-kind: package
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: runtime-index
     resource: ../../package/src/runtime/index.ts
@@ -21,9 +21,11 @@ sources:
     resource: ../../package/src/runtime/strategies/table.ts
   - id: runtime-declared
     resource: ../../package/src/runtime/declared.ts
+  - id: override-keys
+    resource: ../../package/src/runtime/override-keys.ts
 x-okfit-integrity:
   generated:
-    body: 1f9c876272fee0c4
+    body: 2949abc75cf3a548
 ---
 
 # Runtime
@@ -80,6 +82,14 @@ divergences to the override or security console box by `kind`, throwing
 `EnforcementError` on `error`, staying silent on `absent` — lives in
 `applyEnforcement` (`package/src/runtime/enforcement.ts:25,33`).[^runtime-enforcement]
 
+The `overrides` strategy reads `options.generated`, the keys a catalog family
+generated. `yieldGenerated` (`override-keys.ts`) drops such a key when the
+consumer has an untyped or `:prod` key for the same edge and ranges, reported as
+an override divergence, and makes it untyped beside an untyped key with another
+range, which is no divergence. The build and `export` call the same function, so
+there is one rule.[^override-keys] It parses selectors itself, since the runtime
+has no dependencies; a test holds the parser to the kit's `OverrideKey`.
+
 pnpm hands the hook its own defaults as if they were set. `isPrefilled` treats
 an incoming value as unset when it equals one of the field's `prefilled`
 defaults and no source declares the setting, so the managed value
@@ -106,3 +116,4 @@ and [effect-at-build-time-only](../decisions/effect-at-build-time-only.md).
 [^runtime-ctx]: runtime-ctx
 [^strategies-table]: strategies-table
 [^runtime-declared]: runtime-declared
+[^override-keys]: override-keys

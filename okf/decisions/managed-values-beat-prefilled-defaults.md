@@ -8,7 +8,7 @@ tags:
   - compat
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: runtime-index
     resource: ../../package/src/runtime/index.ts
@@ -26,7 +26,7 @@ sources:
     last_modified: 2026-12-18T00:00:00Z
 x-okfit-integrity:
   generated:
-    body: f674f8fdd0bd5c6d
+    body: d241dd079415c417
 ---
 
 # A managed value beats a default pnpm filled in
@@ -86,6 +86,11 @@ Where the runtime cannot tell, the consumer's side wins:
   `virtualStoreDirMaxLength` apply only through `export`.
 - A default pnpm changes in a later release counts as the consumer's value
   until the settings catalog records it.
+- A managed list replaces pnpm's default list rather than joining it:
+  `hoistPattern: ["*eslint*"]` drops `*`, and a `gitShallowHosts` list drops
+  `github.com` and the rest. Authors include the defaults they want.
+- When two plugins manage one setting and the first sets pnpm's default, the
+  later plugin takes that value for a default, so its own value wins.
 - A value taken for a default reports no divergence, so it never triggers a
   warning or an `error` enforcement.
 

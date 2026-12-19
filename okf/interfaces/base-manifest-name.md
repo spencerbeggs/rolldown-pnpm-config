@@ -7,7 +7,7 @@ x-okfit-kind: api
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-19T04:07:09Z
 sources:
   - id: runtime-index
     resource: ../../package/src/runtime/index.ts
@@ -19,7 +19,7 @@ tags:
   - architecture
 x-okfit-integrity:
   generated:
-    body: 1f0daf693e4fb4f4
+    body: 0242842bd60910d4
 ---
 
 # { base, manifest, name } contract
@@ -42,6 +42,10 @@ values:
   that declares the setting) and `declaredSources` (`global`, `env`: where
   pnpm reads it besides `pnpm-workspace.yaml`).[^runtime-types] A manifest
   without them treats every incoming value as the consumer's.
+  The `overrides` entry may carry `generated: string[]`, the keys of
+  `base.overrides` a catalog family generated. A consumer's key for the same
+  edge replaces those; without the option every managed key is merged as
+  written.
 - `name: string` — the validated, non-empty config-dependency identifier.
 
 `createHooks(base, manifest, name)` (`package/src/runtime/index.ts`)

@@ -17,17 +17,19 @@ The command edits the file in place. Comments, key order, quoting and unchanged 
 
 ## Which spelling export writes
 
-pnpm 12 and pnpm 13 write some settings differently. `export` picks the major from the `package.json` beside the workspace file: `devEngines.packageManager` first, then `packageManager`. For a range it uses the lowest version the range allows. With neither field it writes for pnpm 12.
+pnpm versions read some settings in different spellings. `export` finds your pnpm in the `package.json` beside the workspace file: `devEngines.packageManager` first, then `packageManager`. For a range it uses the lowest version the range allows. A `devEngines` version without a lowest one, such as `latest` or `<14`, is skipped. With neither field it writes for an early pnpm 12.
 
 For the settings that the plugin or `local` manages, it writes the current spelling:
 
-| Setting | pnpm 12 | pnpm 13 |
-| ------- | ------- | ------- |
-| audit level and ignored advisories | `audit` | `audit` |
-| update ignore list | `update` | `update` |
-| read-only side effects cache | `sideEffectsCache` | `sideEffectsCache` |
-| unused override policy | `overrides: { rules, unused }` | `overrides: { rules, unused }` |
-| catalog prune policy | `catalog: { entries, unused }` | `catalogs.<name>: { entries, unused }` in every catalog |
+| Setting | pnpm 12.0 to 12.23, or no pin | pnpm 12.24 and later | pnpm 13 |
+| ------- | ------- | ------- | ------- |
+| audit level and ignored advisories | `audit` | `audit` | `audit` |
+| update ignore list | `update` | `update` | `update` |
+| read-only side effects cache | `sideEffectsCache` | `sideEffectsCache` | `sideEffectsCache` |
+| unused override policy | `overrides` and `warnUnusedOverrides` | `overrides: { rules, unused }` | `overrides: { rules, unused }` |
+| catalog prune policy | `catalogPrune` beside the catalogs | `catalog: { entries, unused }` | `catalogs.<name>: { entries, unused }` in every catalog |
+
+pnpm before 12.24 fails on a file with the nested `{ rules, unused }` or `{ entries, unused }` forms. `export` writes them only when the lowest pnpm you allow is 12.24 or later. A setting the file already nests stays nested whatever the pin.
 
 For example, this config prunes unused catalog entries:
 
@@ -35,13 +37,22 @@ For example, this config prunes unused catalog entries:
 catalog: { entries: { zod: "^4.0.0" }, unused: "prune" },
 ```
 
-On pnpm 12 `export` writes:
+With `"packageManager": "pnpm@12.24.0"` or a later pnpm 12, `export` writes:
 
 ```yaml
 catalog:
   entries:
     zod: ^4.0.0
   unused: prune
+```
+
+With an earlier pnpm 12, or no pin, it keeps the flat settings:
+
+```yaml
+catalogPrune: true
+catalogs:
+  default:
+    zod: ^4.0.0
 ```
 
 On pnpm 13 it writes the policy into each catalog:
@@ -99,7 +110,7 @@ A colour legend sits below the tab bar and tracks the active tab: Changes and Fu
 
 ## What export preserves
 
-The export does not delete catalogs or fields it does not manage. A managed catalog, default or named, is merged per package with the file's catalog of the same name, as an install merges them: the managed value wins on a package both hold, and a package only the file holds is kept, so a package the plugin stops serving stays in the file until you remove it. `local: { catalogs: { strategy: "rewrite" } }` makes each managed named catalog replace the file's instead. When neither the plugin nor `local` sets any overrides, the file's `overrides` stay whole. When the plugin manages `overrides`, its map replaces the file's, except that entries whose value starts with `file:`, `link:`, `workspace:` or `portal:` are copied back from the existing file on every run. This preserves local path references and workspace links that the consuming repo added and the managed config has no opinion on. The default preserve list is `["file", "link", "workspace", "portal"]`. It applies even when no `local.overrides` directive is set.
+The export does not delete catalogs or fields it does not manage. A managed catalog, default or named, is merged per package with the file's catalog of the same name, as an install merges them: the managed value wins on a package both hold, and a package only the file holds is kept, so a package the plugin stops serving stays in the file until you remove it. `local: { catalogs: { strategy: "rewrite" } }` makes each managed named catalog replace the file's instead. When neither the plugin nor `local` sets any overrides, the file's `overrides` stay whole. When the plugin manages `overrides`, its map replaces the file's, except that entries whose value starts with `file:`, `link:`, `workspace:` or `portal:` are copied back from the existing file on every run. This preserves local path references and workspace links that the consuming repo added and the managed config has no opinion on. The default preserve list is `["file", "link", "workspace", "portal"]`. It applies even when no `local.overrides` directive is set. A preserved entry, or one from `local.overrides`, replaces a [family's generated override](./03-concepts.md#locked-families-and-owner-scoped-overrides) for the same owner and member, even when only one of the two keys ends in `:prod`.
 
 ## The `local` field
 
@@ -116,7 +127,7 @@ Each entry in `local` is either a bare value (which overwrites the managed value
 | `{ strategy: "rewrite" }` | No value: writes the managed value alone and drops the entries the file would otherwise keep. On `catalogs`, each managed named catalog replaces the file's by name. |
 | `{ preserve: [...protocols] }` | For `overrides` only: copy back entries from the existing file whose value starts with a listed protocol prefix. Overrides the default `["file","link","workspace","portal"]` list. |
 
-A deprecated key in `local`, such as `local.auditLevel`, acts on the managed `audit.level`. Setting the same key in both spellings is an error, and so is a directive on either one when both are set: write it all under `audit`.
+A deprecated key in `local`, such as `local.auditLevel`, acts on the managed `audit.level`. Setting the same key in both spellings is an error, and so is a directive on either one when both are set: write it all under `audit`. `local.patchedDependencies` takes only a map of packages to patch paths, as the plugin config does.
 
 A full example:
 
