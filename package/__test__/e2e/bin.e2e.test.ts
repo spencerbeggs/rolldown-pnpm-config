@@ -94,6 +94,7 @@ export const plugin = PnpmConfigPlugin({
 		const yaml = readFileSync(join(cwd, "pnpm-workspace.yaml"), "utf8");
 		expect(yaml).toContain("'@effected/*>@effect/vitest:prod': 4.0.3");
 		expect(yaml).toContain("'@effected/*>effect': 4.0.2"); // the authored selector wins
+		expect(yaml).not.toContain("@effected/*>effect:prod"); // and replaces the generated :prod key
 		expect(yaml).not.toContain(">@effect/tsgo");
 		expect(yaml).not.toContain("families");
 		// No override rewrites a catalog value: the served members stay exact, and

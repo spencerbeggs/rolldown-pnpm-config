@@ -188,11 +188,32 @@ describe("mergeOverrides", () => {
 		});
 	});
 
-	it("an untyped authored selector with another range leaves the generated :prod one", () => {
-		expect(mergeOverrides({ "own>effect@3": "3.0.0" }, { "own>effect:prod": "4.1.7" })).toEqual({
-			"own>effect:prod": "4.1.7",
-			"own>effect@3": "3.0.0",
+	it("an untyped authored selector with a ranged target turns the generated key untyped", () => {
+		// pnpm ranks `:prod` above untyped for one edge, so a `:prod` key would shadow the authored one.
+		expect(mergeOverrides({ "own>effect@>=4": "4.0.0" }, { "own>effect:prod": "4.1.7" })).toEqual({
+			"own>effect": "4.1.7",
+			"own>effect@>=4": "4.0.0",
 		});
+	});
+
+	it("an untyped authored selector with a ranged parent turns the generated key untyped", () => {
+		expect(mergeOverrides({ "own@1>effect": "4.0.0" }, { "own>effect:prod": "4.1.7" })).toEqual({
+			"own>effect": "4.1.7",
+			"own@1>effect": "4.0.0",
+		});
+	});
+
+	it("an authored ranged :prod selector leaves the generated :prod key alone", () => {
+		expect(mergeOverrides({ "own>effect@>=4:prod": "4.0.0" }, { "own>effect:prod": "4.1.7" })).toEqual({
+			"own>effect:prod": "4.1.7",
+			"own>effect@>=4:prod": "4.0.0",
+		});
+	});
+
+	it("an authored ranged selector beside an identical-range one still drops the generated key", () => {
+		expect(
+			mergeOverrides({ "own>effect@>=4": "4.0.0", "own>effect": "4.0.1" }, { "own>effect:prod": "4.1.7" }),
+		).toEqual({ "own>effect@>=4": "4.0.0", "own>effect": "4.0.1" });
 	});
 
 	it("an untyped authored selector for another parent leaves the generated :prod one", () => {

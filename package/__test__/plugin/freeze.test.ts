@@ -172,6 +172,23 @@ describe("freeze", () => {
 		}),
 	);
 
+	it.effect("an authored untyped selector removes the generated :prod one from base.overrides", () =>
+		Effect.gen(function* () {
+			const { base } = yield* freeze({
+				name: "@test/cfg",
+				catalogs: {
+					effected: {
+						packages: { effect: "4.1.7" },
+						families: [{ name: "effect", members: ["effect"], owners: ["own"] }],
+					},
+				},
+				overrides: { "own>effect": "4.1.5" },
+			});
+			expect(base.overrides).toEqual({ "own>effect": "4.1.5" });
+			expect(base.overrides).not.toHaveProperty("own>effect:prod");
+		}),
+	);
+
 	it.effect("a family member's served catalog value is its exact version", () =>
 		Effect.gen(function* () {
 			const { base } = yield* freeze({

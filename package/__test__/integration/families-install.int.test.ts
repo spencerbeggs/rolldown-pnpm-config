@@ -33,9 +33,10 @@ function snapshotOf(lock: string, name: string): string {
 	return match[1] ?? "";
 }
 
-function config(owners: string[]): PluginConfig {
+function config(owners: string[], overrides?: Record<string, string>): PluginConfig {
 	return {
 		name: "probe",
+		...(overrides === undefined ? {} : { overrides }),
 		catalogs: {
 			fam: {
 				packages: { "is-number": "6.0.0" },
@@ -45,9 +46,9 @@ function config(owners: string[]): PluginConfig {
 	} as unknown as PluginConfig;
 }
 
-async function install(owners: string[], direct: string) {
+async function install(owners: string[], direct: string, overrides?: Record<string, string>) {
 	const ws = await createHookWorkspace(
-		config(owners),
+		config(owners, overrides),
 		{
 			dependencies: {
 				own: "file:./vendor/own",
@@ -100,5 +101,15 @@ describe("family overrides under a real install", () => {
 		expect(status, output).toBe(0);
 		expect(snapshotOf(lock, "own")).toMatch(/is-number: 6\.0\.0/);
 		expect(snapshotOf(lock, "other")).toMatch(/is-number: 7\.0\.0/);
+	}, 180_000);
+
+	// The generated key is untyped here: a `:prod` one would outrank the authored
+	// ranged key for this edge and pin 6.0.0, leaving the authored key matching nothing.
+	it("lets an authored ranged selector win over the family pin on its edge", async () => {
+		const { status, output, lock } = await install(["own"], "catalog:fam", { "own>is-number@>=6.0.0": "7.0.0" });
+		expect(status, output).toBe(0);
+		expect(snapshotOf(lock, "own")).toMatch(/is-number: 7\.0\.0/);
+		// The consumer's own catalog edge is not the authored selector's parent.
+		expect(lock).toMatch(/is-number:\s+specifier: catalog:fam\s+version: 6\.0\.0/);
 	}, 180_000);
 });

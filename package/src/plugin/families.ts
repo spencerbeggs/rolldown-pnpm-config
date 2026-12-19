@@ -189,29 +189,34 @@ function canonicalSelector(key: string): string {
 	return Result.isSuccess(parsed) ? parsed.success.format() : key;
 }
 
-/** One selector segment as `name@range`, ignoring its dependency type. */
-function segmentOf(segment: OverrideKey["path"][number]): string {
-	return `${segment.name}@${Option.getOrElse(segment.range, () => "\u0000")}`;
+/** The `parent>target` shape of a parsed `overrides` key; `parent` is absent for a global selector. */
+interface Edge {
+	readonly parent: { readonly name: string; readonly range: string | undefined } | undefined;
+	readonly target: { readonly name: string; readonly range: string | undefined };
+	readonly depType: "prod" | "optional" | "peer" | undefined;
 }
 
-/**
- * The parent and target of a selector, ignoring the dependency type, or
- * `undefined` when it does not parse. Both segments' ranges count: `own>effect`
- * and `own>effect@3` are different edges.
- */
-function edgeOf(key: string): string | undefined {
+/** Parse one key into its edge, or `undefined` when pnpm cannot parse it. */
+function edgeOf(key: string): Edge | undefined {
 	const parsed = OverrideKey.parseResult(key);
 	if (Result.isFailure(parsed)) return undefined;
-	const parent = Option.match(parsed.success.parent, { onNone: () => "", onSome: segmentOf });
-	return `${parent}>${segmentOf(parsed.success.target)}`;
+	const { parent, target } = parsed.success;
+	const segment = (s: typeof target) => ({ name: s.name, range: Option.getOrUndefined(s.range) });
+	return {
+		parent: Option.isSome(parent) ? segment(parent.value) : undefined,
+		target: segment(target),
+		depType: target.depType,
+	};
 }
 
-/** Whether a key is untyped or `:prod`, the two spellings that name regular dependency edges. */
-function isUntypedOrProd(key: string): boolean {
-	const parsed = OverrideKey.parseResult(key);
-	if (Result.isFailure(parsed)) return false;
-	const depType = parsed.success.target.depType;
-	return depType === undefined || depType === "prod";
+/** Whether two edges name the same parent and target packages, whatever their ranges. */
+function sameNames(a: Edge, b: Edge): boolean {
+	return a.parent?.name === b.parent?.name && a.target.name === b.target.name;
+}
+
+/** Whether two edges also agree on both segments' ranges. */
+function sameRanges(a: Edge, b: Edge): boolean {
+	return a.parent?.range === b.parent?.range && a.target.range === b.target.range;
 }
 
 /**
@@ -221,11 +226,23 @@ function isUntypedOrProd(key: string): boolean {
  *
  * @remarks
  * Generated keys carry `:prod`, and pnpm ranks a `:prod` selector above an
- * untyped one for the same edge, so a generated key would beat an authored
- * `own>effect` that names the same parent and target. A generated key is
- * therefore also dropped when an authored key with the same parent and target
- * (ranges included) is untyped or `:prod`. An authored `:peer` or `:optional`
- * key names a different edge and sits beside the generated one.
+ * untyped one for the same edge. Each generated key is compared with the
+ * authored keys that name the same parent and target packages:
+ *
+ * - An authored untyped or `:prod` key with the same ranges on both segments
+ *   would lose to the generated `:prod` key, so the generated key is dropped.
+ * - An authored untyped key that differs in a range on either segment would
+ *   lose to it as well, and drop out of use for the edges it covers (pnpm
+ *   then warns it matched nothing). The generated key is emitted untyped
+ *   instead (`own>effect`), so pnpm's specificity ranking decides as before
+ *   and edges outside the authored range stay pinned. The authored untyped
+ *   key already rewrites the owner's peer range on the edges it covers, so
+ *   the untyped generated key adds no peer rewrite that key does not have.
+ * - An authored `:prod` key that differs in a range ranks level with the
+ *   generated `:prod` key and pnpm picks by specificity, so the generated key
+ *   stays as is.
+ * - An authored `:peer` or `:optional` key names a different edge and sits
+ *   beside the generated one.
  *
  * @internal
  */
@@ -233,14 +250,23 @@ export function mergeOverrides(
 	authored: Readonly<Record<string, string>>,
 	generated: Readonly<Record<string, string>>,
 ): Record<string, string> {
-	const authoredKeys = Object.keys(authored);
-	const authoredSelectors = new Set(authoredKeys.map(canonicalSelector));
-	const authoredEdges = new Set(authoredKeys.filter(isUntypedOrProd).map(edgeOf));
-	const kept = Object.entries(generated).filter(([key]) => {
-		if (authoredSelectors.has(canonicalSelector(key))) return false;
+	const authoredSelectors = new Set(Object.keys(authored).map(canonicalSelector));
+	const authoredEdges = Object.keys(authored)
+		.map(edgeOf)
+		.filter((edge): edge is Edge => edge !== undefined && (edge.depType === undefined || edge.depType === "prod"));
+	const kept: Array<[string, string]> = [];
+	for (const [key, value] of Object.entries(generated)) {
+		if (authoredSelectors.has(canonicalSelector(key))) continue;
 		const edge = edgeOf(key);
-		return edge === undefined || !authoredEdges.has(edge);
-	});
+		if (edge === undefined) {
+			kept.push([key, value]);
+			continue;
+		}
+		const rivals = authoredEdges.filter((other) => sameNames(edge, other));
+		if (rivals.some((other) => sameRanges(edge, other))) continue;
+		const untypedRival = rivals.some((other) => other.depType === undefined);
+		kept.push([untypedRival ? key.replace(/:prod\s*$/, "") : key, value]);
+	}
 	return { ...Object.fromEntries(kept), ...authored };
 }
 
