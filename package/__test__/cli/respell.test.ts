@@ -87,9 +87,6 @@ describe("respellForFile", () => {
 			x: { entries: { a: "1", b: "1" }, unused: "prune" },
 			y: { c: "2" },
 		});
-		expect(respellForFile({ ...effective, catalogPrune: false }, parsed).effective.catalogs).toMatchObject({
-			x: { unused: "ignore" },
-		});
 	});
 
 	it("writes flat overrides and the top-level setting when the file is flat", () => {

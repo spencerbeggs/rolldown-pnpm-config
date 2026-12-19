@@ -121,8 +121,8 @@ function defaultCatalogOf(managed: unknown, directive: Directive | undefined, fi
 /**
  * Compute the effective workspace fields for THIS repo: managed base, then
  * excludeByRepo on publicHoistPattern, then per-field local directives.
- * A managed `overrides` always runs (default file-protocol preserve), even with
- * no local; with neither side setting it, the file's own is left alone.
+ * `overrides` always runs (default file-protocol preserve), even with no local;
+ * with neither side giving it a value, the file's own is left alone.
  * Union- and map-strategy fields also keep the existing file's entries unless `rewrite`.
  * Only `local` keys that are managed workspace settings apply: a plugin-only
  * key (`localPatchesDir`) or any other non-setting never reaches the yaml.
@@ -163,7 +163,7 @@ export function effectiveManaged(
 
 	const keepFileFields = [...UNION_EXPORT_FIELDS, ...MAP_EXPORT_FIELDS].filter((f) => f in out || f in flatParsed);
 	const localFields = Object.keys(flatLocal ?? {}).filter((f) => WORKSPACE_FIELDS.has(f));
-	const fields = new Set<string>([...("overrides" in out ? ["overrides"] : []), ...keepFileFields, ...localFields]);
+	const fields = new Set<string>(["overrides", ...keepFileFields, ...localFields]);
 	for (const field of fields) {
 		const next = applyLocalDirective(out[field], flatLocal?.[field], flatParsed[field], field);
 		if (next === undefined) delete out[field];

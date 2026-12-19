@@ -523,6 +523,79 @@ describe("runExport writes the spelling the pinned pnpm reads", () => {
 		}).pipe(provideNodeFs),
 	);
 
+	it.effect.each([
+		["catalogPrune", "catalogPrune: true", "catalogPrune: false"],
+		["cleanupUnusedCatalogs", "cleanupUnusedCatalogs: true", "cleanupUnusedCatalogs: false"],
+		["local.catalogPrune", "catalogPrune: true", "catalogPrune: true, local: { catalogPrune: false }"],
+	])("turns pruning off again in every catalog on 13 (%s)", ([, on, off]) =>
+		Effect.gen(function* () {
+			const file = 'catalogs:\n  default:\n    a: "1"\n  x:\n    b: "1"\n  y:\n    d: "1"\n';
+			const first = exportFixture(`${CATALOGS} ${on}`, file, "13.0.0");
+			const policies = (out: Record<string, unknown>) =>
+				Object.entries(out.catalogs as Record<string, { unused?: string }>).map(([name, c]) => [name, c.unused]);
+			expect(policies(yield* first.export())).toEqual([
+				["default", "prune"],
+				["x", "prune"],
+				["y", "prune"],
+			]);
+			const second = exportFixture(`${CATALOGS} ${off}`, first.text(), "13.0.0");
+			expect(policies(yield* second.export())).toEqual([
+				["default", "ignore"],
+				["x", "ignore"],
+				["y", "ignore"],
+			]);
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("keeps each catalog's own unused on 13 when nothing sets the policy", () =>
+		Effect.gen(function* () {
+			const file =
+				'catalogs:\n  x:\n    entries:\n      c: "1"\n    unused: prune\n  y:\n    entries:\n      d: "1"\n    unused: ignore\n';
+			const t = exportFixture(CATALOGS, file, "13.0.0");
+			expect(yield* t.export()).toEqual(parseWorkspace(file));
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("applies the managed policy to a nested catalogs.default on 12 at once", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				`${CATALOGS} catalogPrune: false`,
+				'catalogs:\n  default:\n    entries:\n      a: "1"\n    unused: prune\n',
+			);
+			const first = yield* t.export();
+			expect(first.catalog).toEqual({ entries: { a: "1" }, unused: "ignore" });
+			expect(yield* t.export()).toEqual(first);
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("writes no local setting the plugin does not manage, in either spelling", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				`${CATALOGS} local: { nodePackageMapType: "loose", enableGlobalVirtualStore: true }`,
+				"packages: []\n",
+			);
+			expect(Object.keys(yield* t.export()).sort()).toEqual(["catalogs", "packages"]);
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("keeps the file's overrides when local only names protocols to preserve", () =>
+		Effect.gen(function* () {
+			const file = 'overrides:\n  a: file:./a\n  b: "1"\n';
+			const t = exportFixture(`${CATALOGS} local: { overrides: { preserve: ["file"] } }`, file);
+			expect((yield* t.export()).overrides).toEqual({ a: "file:./a", b: "1" });
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("does not empty the file's overrides for a local difference with nothing managed", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				`${CATALOGS} local: { overrides: { strategy: "difference", value: { z: "1" } } }`,
+				'overrides:\n  b: "1"\n',
+			);
+			expect((yield* t.export()).overrides).toEqual({ b: "1" });
+		}).pipe(provideNodeFs),
+	);
+
 	it.effect("applies a managed cleanupUnusedCatalogs over the file's catalog.unused", () =>
 		Effect.gen(function* () {
 			const t = exportFixture(
@@ -571,6 +644,7 @@ describe("runExport writes the spelling the pinned pnpm reads", () => {
 		["12.30.1", 'catalog:\n  entries:\n    a: "1"\noverrides:\n  rules:\n    o: "2"\n'],
 		["13.0.0", 'catalog:\n  entries:\n    a: "1"\noverrides:\n  rules:\n    o: "2"\n'],
 		["12.30.1", 'catalog:\n  a: "1"\nauditLevel: low\nupdateConfig:\n  ignoreDependencies: [x]\n'],
+		["12.30.1", 'catalogs:\n  default:\n    entries:\n      a: "1"\n    unused: ignore\n'],
 		["13.0.0", 'catalogs:\n  default:\n    a: "1"\n  y:\n    d: "1"\nsideEffectsCacheReadonly: true\n'],
 	])("changes nothing on a second export (pnpm %s, file %j)", ([pnpm, file]) =>
 		Effect.gen(function* () {
@@ -640,6 +714,37 @@ describe("runExport writes the spelling the pinned pnpm reads", () => {
 			"catalogPrune: true",
 			"cleanupUnusedCatalogs: false",
 			{ catalog: { entries: {}, unused: "ignore" } },
+		],
+		[
+			"null as unset",
+			'auditLevel: "high"',
+			"auditLevel: null, cleanupUnusedCatalogs: null",
+			{ audit: { level: "high" } },
+		],
+		[
+			"a directive holding null as unset",
+			'audit: { ignore: ["GHSA-m"] }',
+			"auditConfig: { value: null }",
+			{ audit: { ignore: ["GHSA-m"] } },
+		],
+		[
+			"a difference directive on auditConfig",
+			'audit: { level: "high", ignore: ["GHSA-m"] }',
+			'auditConfig: { strategy: "difference", value: { ignoreGhsas: [] } }',
+			{ audit: { level: "high" } },
+			"audit:\n  ignore:\n    - GHSA-f\n",
+		],
+		[
+			"two old spellings of one section",
+			'audit: { level: "high" }',
+			'auditLevel: "low", auditConfig: { ignoreGhsas: ["GHSA-l"] }',
+			{ audit: { level: "low", ignore: ["GHSA-l"] } },
+		],
+		[
+			"a value for updateConfig, replacing the managed section",
+			'update: { ignoreDeps: ["m"] }',
+			'updateConfig: { ignoreDependencies: ["l"] }',
+			{ update: { ignoreDeps: ["l"] } },
 		],
 		[
 			"an old spelling beside the new one",

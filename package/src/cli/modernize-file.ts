@@ -12,7 +12,7 @@ import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
 import { Predicate } from "effect";
 import { FLAT_SUCCESSORS, sameSuccessorOf, topOf } from "../plugin/deprecations.js";
 import { WORKSPACE_FIELDS } from "../registry.js";
-import { respellForFile } from "./respell.js";
+import { respellForFile, withPrunePolicy } from "./respell.js";
 import { overlayWorkspace } from "./workspace-overlay.js";
 
 type Settings = Readonly<Record<string, unknown>>;
@@ -159,7 +159,9 @@ export function localDiffKeys(local: Settings | undefined): ReadonlySet<string> 
 
 /**
  * The file `export` writes and `preview` shows: the effective fields respelled
- * for the file, laid over it, then moved to the spelling `major` reads.
+ * for the file, laid over it, then moved to the spelling `major` reads. A prune
+ * policy the plugin or `local` sets applies to every catalog in the file; with
+ * none, each catalog keeps its own.
  *
  * @param effective - What `effectiveManaged` returned.
  * @param parsed - The file after {@link modernizeParsed}.
@@ -175,8 +177,6 @@ export function composeFile(
 ): Record<string, unknown> {
 	const { effective: spelled, parsed: base } = respellForFile(effective, parsed);
 	const merged = overlayWorkspace(spelled, base);
-	// A file with a nested `catalog` takes the policy as `catalog.unused`, but on
-	// pnpm 13 that covers the default catalog only: the named ones need it too.
-	if (major === 13 && effective.catalogPrune !== undefined) merged.catalogPrune = effective.catalogPrune;
-	return modernizeFile(merged, written, major);
+	const prune = effective.catalogPrune;
+	return modernizeFile(typeof prune === "boolean" ? withPrunePolicy(merged, prune) : merged, written, major);
 }

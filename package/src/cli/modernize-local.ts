@@ -9,6 +9,7 @@
 import { Predicate } from "effect";
 import { FLAT_SUCCESSORS, sameSuccessorOf, topOf } from "../plugin/deprecations.js";
 import { SUB_KEYS } from "../plugin/second-forms.js";
+import { WORKSPACE_FIELDS } from "../registry.js";
 import { isLocalDirective } from "./local-merge.js";
 import { convertWhole } from "./modernize-file.js";
 
@@ -23,6 +24,18 @@ const isMap = (value: unknown): value is Settings => Predicate.isObject(value) &
 
 const without = (map: Settings, keys: ReadonlyArray<string>): Settings =>
 	Object.fromEntries(Object.entries(map).filter(([key]) => !keys.includes(key)));
+
+/** `raw` as a directive; a plain value is `{ value }`. */
+const directiveOf = (raw: unknown): Directive => (isLocalDirective(raw) ? (raw as Directive) : { value: raw });
+
+/**
+ * The successor path of a deprecated setting export writes, when the successor
+ * is one it writes too; `undefined` for any other key.
+ */
+function writtenSuccessorOf(setting: string): string | undefined {
+	const path = sameSuccessorOf(setting);
+	return path !== undefined && WORKSPACE_FIELDS.has(setting) && WORKSPACE_FIELDS.has(topOf(path)) ? path : undefined;
+}
 
 /**
  * Give a setting pnpm renamed (`cleanupUnusedCatalogs`) the name its value is
@@ -41,6 +54,16 @@ function foldFormerNames(settings: Readonly<Settings>): Settings {
 		}
 	}
 	return out;
+}
+
+/** `local` without the deprecated settings that hold nothing: `null`, as pnpm reads it, or a directive with no value. */
+function withoutUnset(local: Readonly<Settings>): Settings {
+	return Object.fromEntries(
+		Object.entries(local).filter(([name, raw]) => {
+			const { value, strategy } = directiveOf(raw);
+			return writtenSuccessorOf(name) === undefined || strategy === "rewrite" || (value ?? undefined) !== undefined;
+		}),
+	);
 }
 
 /** The three sides of one merge. */
@@ -63,8 +86,7 @@ function removeKeys(side: Settings, top: string, keys: ReadonlyArray<string>): v
  */
 function applyDeprecated({ managed, local, file }: Sides, setting: string, path: string): void {
 	const top = topOf(path);
-	const raw = local[setting];
-	const { value, strategy } = (isLocalDirective(raw) ? raw : { value: raw }) as Directive;
+	const { value, strategy } = directiveOf(local[setting]);
 	const key = path === top ? undefined : path.slice(top.length + 1);
 
 	if (strategy === "rewrite") {
@@ -72,10 +94,6 @@ function applyDeprecated({ managed, local, file }: Sides, setting: string, path:
 		if (key === undefined) {
 			if (managed[top] !== undefined) delete file[top];
 		} else if (isMap(managed[top]) && managed[top][key] !== undefined) removeKeys(file, top, [key]);
-		delete local[setting];
-		return;
-	}
-	if (value === undefined) {
 		delete local[setting];
 		return;
 	}
@@ -143,11 +161,13 @@ export function modernizeLocal(
 ): { managed: Settings; local: Settings | undefined; file: Settings } {
 	const folded = foldFormerNames(managed);
 	if (local === undefined) return { managed: folded, local, file: { ...file } };
-	const sides: Sides = { managed: folded, local: foldFormerNames(local), file: { ...file } };
+	const sides: Sides = { managed: folded, local: foldFormerNames(withoutUnset(local)), file: { ...file } };
 	for (const setting of Object.keys(sides.local)) {
-		const path = sameSuccessorOf(setting);
-		if (path === undefined || FLAT_SUCCESSORS.has(topOf(path)) || sides.local[setting] === undefined) continue;
-		if (sides.local[topOf(path)] !== undefined) foldIntoSuccessor(sides.local, setting, topOf(path));
+		const path = writtenSuccessorOf(setting);
+		if (path === undefined || FLAT_SUCCESSORS.has(topOf(path))) continue;
+		const top = topOf(path);
+		if (sides.local[top] === null) delete sides.local[top];
+		if (sides.local[top] !== undefined) foldIntoSuccessor(sides.local, setting, top);
 		else applyDeprecated(sides, setting, path);
 	}
 	return sides;

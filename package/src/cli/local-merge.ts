@@ -162,6 +162,8 @@ export function applyLocalDirective(managed: unknown, raw: unknown, parsed: unkn
 
 	// 2. preserve (overrides only)
 	if (field === "overrides") {
+		// Neither side gives a value, so the file's own map stays whole.
+		if (result === undefined) return undefined;
 		const protocols = directive.preserve ?? DEFAULT_PRESERVE;
 		const base: Record<string, unknown> = Predicate.isObject(result) ? { ...result } : {};
 		if (Predicate.isObject(parsed)) {

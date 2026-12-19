@@ -42,25 +42,36 @@ function nest(
 	return out;
 }
 
-/** How `catalogPrune` is spelled as a catalog's `unused`; `undefined` when it is not set to a boolean. */
-function unusedPolicy(prune: unknown): string | undefined {
-	return Object.entries(SUB_KEYS.catalog.unused.map).find(([, value]) => value === prune)?.[0];
-}
-
-/**
- * Each catalog the file holds in pnpm 13's `{ entries, unused }` form, written
- * back in it, with `unused` from the managed policy when there is one and the
- * file's own otherwise.
- */
-function nestNamed(catalogs: unknown, file: unknown, unused: string | undefined): unknown {
+/** Each catalog the file holds in pnpm 13's `{ entries, unused }` form, written back in it. */
+function nestNamed(catalogs: unknown, file: unknown): unknown {
 	if (!isRecord(catalogs) || !isRecord(file)) return catalogs;
 	return Object.fromEntries(
 		Object.entries(catalogs).map(([name, entries]) => {
 			const held = file[name];
-			if (!isRecord(entries) || !isRecord(held) || secondFormOf(held, "catalog") !== "nested") return [name, entries];
-			return [name, { ...held, entries, ...(unused !== undefined ? { unused } : {}) }];
+			return isRecord(entries) && isRecord(held) && secondFormOf(held, "catalog") === "nested"
+				? [name, { ...held, entries }]
+				: [name, entries];
 		}),
 	);
+}
+
+/**
+ * Give every catalog of `file` already in the nested form the prune policy, so
+ * none keeps one an earlier export wrote. `catalogPrune` goes back beside them
+ * for the kit, which spreads it to the catalogs that are still plain maps.
+ *
+ * @internal
+ */
+export function withPrunePolicy(file: Record<string, unknown>, prune: boolean): Record<string, unknown> {
+	const unused = prune ? "prune" : "ignore";
+	const apply = (catalog: unknown): unknown =>
+		isRecord(catalog) && secondFormOf(catalog, "catalog") === "nested" ? { ...catalog, unused } : catalog;
+	const out: Record<string, unknown> = { ...file, catalogPrune: prune };
+	if ("catalog" in file) out.catalog = apply(file.catalog);
+	if (isRecord(file.catalogs)) {
+		out.catalogs = Object.fromEntries(Object.entries(file.catalogs).map(([name, catalog]) => [name, apply(catalog)]));
+	}
+	return out;
 }
 
 /**
@@ -114,7 +125,7 @@ export function respellForFile(
 	}
 
 	if (nestedNamed && "catalogs" in out) {
-		out.catalogs = nestNamed(out.catalogs, parsed.catalogs, unusedPolicy(effective.catalogPrune));
+		out.catalogs = nestNamed(out.catalogs, parsed.catalogs);
 	}
 
 	if (nestedOverrides && isRecord(fileOverrides) && ("overrides" in out || "warnUnusedOverrides" in out)) {
