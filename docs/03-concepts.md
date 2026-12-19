@@ -82,6 +82,11 @@ Authored `overrides` merge with the generated ones. An authored key for the same
 
 A consuming repo's own `overrides` follow the same rule at install, and so do the overrides `export` takes from `local`. A repo that writes `"@acme/widget>effect"` over a generated `"@acme/widget>effect:prod"` gets its own version and the usual divergence warning. The rule covers generated keys only: a `:prod` key you write yourself stays, and pnpm ranks it above an untyped one.
 
+Two cases fall outside the rule, and the generated pin wins in both without a warning from the plugin:
+
+- **Two plugins.** An earlier plugin's generated pin beats an untyped override that a later plugin's author wrote for the same owner and member. The later plugin should write its key with `:prod`.
+- **A different owner glob.** A repo's ranged key whose owner glob only overlaps yours, such as `"*>effect@>=4"` against `"@acme/*>effect:prod"`, does not replace the pin. The repo should use the same owner glob, name the package, or add `:prod` after the range.
+
 The earlier `overridesFromCatalogs` directive is gone; a config that sets it fails the build. Declare a family with `owners`, or write `overrides`, instead.
 
 ## Enforcement: absent, warn, error
@@ -103,6 +108,7 @@ pnpm gives the hook its own default for many settings, in the same form as a val
 - a `pnpm_config_*` environment variable, for a setting pnpm reads there
 
 Any spelling counts: `sideEffectsCacheReadonly` declares `sideEffectsCache`, and `catalog.mode` declares `catalogMode`.
+
 A managed list replaces pnpm's default list; it is not added to it. An empty list replaces it too. `hoistPattern: ["*eslint*"]` drops pnpm's `*`, and `gitShallowHosts: ["git.acme.com"]` drops `github.com` and the other default hosts. Include the defaults you want to keep:
 
 ```ts

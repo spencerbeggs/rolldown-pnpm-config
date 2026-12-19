@@ -12,10 +12,11 @@ export interface TargetPnpm {
 }
 
 /**
- * The first pnpm that reads `overrides: { rules, unused }`, `catalog: { entries,
- * unused }` and the nested named catalogs in `pnpm-workspace.yaml`; an earlier
- * one refuses the file with `ERR_PNPM_INVALID_SETTING`. Kept here because the
- * kit converts by major only and writes the nested forms for all of pnpm 12.
+ * The first pnpm that reads `overrides: { rules, unused }` and `catalog: {
+ * entries, unused }` in `pnpm-workspace.yaml`; an earlier one refuses the file
+ * with `ERR_PNPM_INVALID_SETTING`. No pnpm 12 reads a nested named catalog.
+ * Kept here because the kit converts by major only and writes the two nested
+ * forms for all of pnpm 12.
  */
 const NESTED_FORMS_SINCE = SemVer.of(12, 24, 0);
 
