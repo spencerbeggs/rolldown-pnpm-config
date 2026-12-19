@@ -1,10 +1,15 @@
-import { Predicate } from "effect";
+import { Predicate, Schema } from "effect";
+import { FIELD_SCHEMAS } from "../registry.js";
+
+const isSettingValue = Schema.is(FIELD_SCHEMAS.patchedDependencies);
 
 /**
- * The words pnpm accepts for a patch policy (`unused`), as the kit's
- * `patchedDependencies` schema declares them.
+ * Whether `value` is a policy word for `unused` (`"warn"`), asked of the kit's
+ * `patchedDependencies` schema: the section arm is the only one that takes a
+ * `rules` mapping beside an `unused` of this value. The probe rule is one the
+ * schema accepts.
  */
-const UNUSED_POLICIES: ReadonlySet<unknown> = new Set(["error", "ignore", "warn"]);
+const isUnusedPolicy = (value: unknown): boolean => isSettingValue({ rules: { probe: "probe.patch" }, unused: value });
 
 /** What this plugin tells an author whose `patchedDependencies` holds a shape it cannot merge. @internal */
 export const PATCH_SHAPE_MESSAGE =
@@ -16,16 +21,31 @@ const isMap = (value: unknown): value is PatchMap => Predicate.isObject(value) &
 
 /**
  * True for pnpm 12's `{ rules, unused }` section, told from a plain map by its
- * value types: `rules` holds a mapping, or is absent while `unused` holds one
- * of pnpm's policy words. A map naming a package `rules` or `unused` with a
- * path value is a map.
+ * value types: `rules` holds a mapping, or is absent (a bare `rules:` is null,
+ * which counts as absent) while `unused` holds one of pnpm's policy words. A
+ * map naming a package `rules` or `unused` with a path value is a map.
  *
  * @internal
  */
 export function isPatchSection(value: unknown): value is PatchMap {
 	if (!isMap(value)) return false;
-	if (value.rules !== undefined) return isMap(value.rules);
-	return UNUSED_POLICIES.has(value.unused);
+	if (value.rules !== undefined && value.rules !== null) return isMap(value.rules);
+	return isUnusedPolicy(value.unused);
+}
+
+/**
+ * The message for a file whose section keys sit beside package entries
+ * (`{ unused: ignore, "a@1.0.0": a.patch }`), a file pnpm refuses, or
+ * `undefined` for any other value. Merging into it would put the plugin's
+ * patches under a new `rules` beside the entries.
+ *
+ * @internal
+ */
+export function mixedSectionError(value: unknown): string | undefined {
+	if (!isPatchSection(value)) return undefined;
+	const entries = Object.keys(value).filter((key) => key !== "rules" && key !== "unused");
+	if (entries.length === 0) return undefined;
+	return `\`patchedDependencies\` in the workspace file holds ${entries.map((key) => `"${key}"`).join(", ")} beside \`rules\` or \`unused\`, which pnpm refuses: move the entries under \`rules\`, or remove the section keys`;
 }
 
 /**

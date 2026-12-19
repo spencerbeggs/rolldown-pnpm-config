@@ -8,6 +8,7 @@ import { renderExportDiff } from "./diff/render.js";
 import type { DiffMeta } from "./diff/types.js";
 import { effectiveManaged, vanillaManaged } from "./effective.js";
 import { composeFile, localDiffKeys, modernizeParsed, writtenKeys } from "./modernize-file.js";
+import { flattenFilePatches, foldFilePatches } from "./patch-view.js";
 import { renderSimulated } from "./simulated-view.js";
 
 /** The three preview views, each a `Lines` block. @internal */
@@ -40,7 +41,9 @@ export function buildPreviewViews(input: {
 	};
 	const written = writtenKeys(input.managed, input.local);
 	const file = modernizeParsed(input.parsed, written);
-	const effective = effectiveManaged(input.managed, input.local, file, input.manifest, input.rootName);
+	const { view } = flattenFilePatches(file);
+	const effective = effectiveManaged(input.managed, input.local, view, input.manifest, input.rootName);
+	foldFilePatches(effective, file);
 	const merged = composeFile(effective, file, written, input.major);
 	const vanilla = vanillaManaged(input.managed, input.manifest, input.rootName);
 

@@ -4,6 +4,7 @@ import { Data, Effect, String as EffectString, Option, Predicate, Schema } from 
 import type { CatalogDeclaration } from "../catalogs.js";
 import { normalizeCatalogs, sourceOf } from "../catalogs.js";
 import type { PluginConfig } from "../define-plugin.js";
+import { isLocalDirective } from "../local-directive.js";
 import { patchShapeError } from "../patches/shape.js";
 import type { ManagedField } from "../registry.js";
 import { FIELD_REGISTRY, FIELD_SCHEMAS, declaredSourcesOf, derivedPathsOf, prefilledOf } from "../registry.js";
@@ -218,25 +219,16 @@ function selfCataloguedEntry(catalogs: Record<string, CatalogDeclaration>, name:
 }
 
 /**
- * `local.patchedDependencies` as the map it holds: a `{ value, strategy }`
- * directive or a wrapped `{ value, enforcement }` is read by its `value`.
+ * `local.patchedDependencies` as the map the merge reads: a `{ value, strategy }`
+ * directive is read by its `value`, as the merge does. Any other wrapper (a
+ * `{ value, enforcement }`) is not unwrapped there, so it stays whole and the
+ * shape check refuses it.
  */
 function localPatchesOf(local: unknown): unknown {
 	if (!Predicate.isObject(local)) return undefined;
 	const patches = (local as Record<string, unknown>).patchedDependencies;
-	const keys = Predicate.isObject(patches) ? Object.keys(patches) : [];
-	const directive = keys.includes("value") && keys.every((k) => LOCAL_DIRECTIVE_KEYS.has(k));
-	return directive ? (patches as { value: unknown }).value : patches;
+	return isLocalDirective(patches) ? (patches as { value?: unknown }).value : patches;
 }
-
-/** The keys a `local` directive or a wrapped field may carry beside its `value`. */
-const LOCAL_DIRECTIVE_KEYS: ReadonlySet<string> = new Set([
-	"value",
-	"enforcement",
-	"excludeByRepo",
-	"strategy",
-	"preserve",
-]);
 
 function normalizeField(input: unknown): FieldDecl {
 	if (isWrappedField(input)) {

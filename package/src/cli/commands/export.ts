@@ -11,7 +11,7 @@ import type { PluginConfig } from "../../define-plugin.js";
 import { discoverOwnedPatches, withResolvedBuildPatches } from "../../patches/build.js";
 import type { PatchReconcileReport } from "../../patches/reconcile.js";
 import { reconcilePatches } from "../../patches/reconcile.js";
-import { flattenPatches, foldPatches } from "../../patches/shape.js";
+import { flattenPatches } from "../../patches/shape.js";
 import { freeze } from "../../plugin/freeze.js";
 import { WORKSPACE_FIELDS } from "../../registry.js";
 import { resolveRootName } from "../../runtime/ctx.js";
@@ -22,6 +22,7 @@ import type { DiffNode } from "../diff/types.js";
 import { effectiveManaged } from "../effective.js";
 import { loadConfigAndWorkspace } from "../load-config.js";
 import { composeFile, localDiffKeys, modernizeParsed, writtenKeys } from "../modernize-file.js";
+import { flattenFilePatches, foldFilePatches } from "../patch-view.js";
 import { legend } from "../render/legend.js";
 import { printView } from "../render/print.js";
 import { failureDoc } from "../render/report.js";
@@ -88,13 +89,15 @@ export function runExport(opts: {
 		const fileView = modernizeParsed(parsed, written);
 		// The file's patches may be a pnpm 12 section or hold `{ path, ... }`
 		// objects, which the merge below does not read. It works on the path map
-		// they flatten to, and `foldPatches` writes the result back in the file's
-		// own form, so what the plugin does not manage stays as it is.
-		const filePatches = fileView.patchedDependencies;
-		const filePaths = filePatches === undefined ? undefined : flattenPatches(filePatches);
-		const mergeView = filePaths === undefined ? fileView : { ...fileView, patchedDependencies: filePaths };
+		// they flatten to, and `foldFilePatches` writes the result back in the
+		// file's own form, so what the plugin does not manage stays as it is.
 		// The desugar of `local` and the file throws on a second-form conflict
-		// (e.g. `catalog` beside `catalogs.default`); report it, never a defect.
+		// (e.g. `catalog` beside `catalogs.default`), and the flatten on a mixed
+		// section; report it, never a defect.
+		const { view: mergeView, paths: filePaths } = yield* Effect.try({
+			try: () => flattenFilePatches(fileView),
+			catch: (e) => new ExportError({ message: Fmt.errorText(e) }),
+		});
 		const effective = yield* Effect.try({
 			try: () => effectiveManaged(managed, localCfg, mergeView, manifest, rootName),
 			catch: (e) => new ExportError({ message: Fmt.errorText(e) }),
@@ -121,10 +124,7 @@ export function runExport(opts: {
 		if (Object.keys(contributed).length > 0) {
 			effective.patchedDependencies = { ...(filePaths ?? {}), ...contributed };
 		}
-		const patched = effective.patchedDependencies;
-		if (Predicate.isObject(patched)) {
-			effective.patchedDependencies = foldPatches(filePatches, patched as Record<string, unknown>);
-		}
+		foldFilePatches(effective, fileView);
 		const report: PatchReconcileReport = reconcilePatches({
 			parsedPatched: Object.fromEntries(
 				Object.entries(flattenPatches(effective.patchedDependencies)).filter(

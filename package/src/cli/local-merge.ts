@@ -1,8 +1,11 @@
 import { Array as Arr, Predicate } from "effect";
+import { isLocalDirective } from "../local-directive.js";
 import { FIELD_REGISTRY } from "../registry.js";
 import { sectionMerge, unionRecord } from "../runtime/strategies/arrays.js";
 import { mapChildWins } from "../runtime/strategies/maps.js";
 import type { Strategy } from "../runtime/types.js";
+
+export { isLocalDirective };
 
 /** Default protocols whose existing-file override entries are preserved. @internal */
 export const DEFAULT_PRESERVE: readonly string[] = ["file", "link", "workspace", "portal"];
@@ -64,21 +67,6 @@ function withoutKeys(map: unknown, names: unknown): Record<string, unknown> | un
 	const keys = Array.isArray(names) ? names.map(String) : isMap(names) ? Object.keys(names) : [];
 	for (const k of keys) delete out[k];
 	return out;
-}
-
-const DIRECTIVE_KEYS = new Set(["preserve", "value", "strategy"]);
-
-/**
- * True when `v` is the `{ preserve?, value?, strategy? }` directive form: a
- * non-array object whose keys are a non-empty subset of the directive keys.
- * A record with any foreign key (e.g. a real override entry) is a bare value.
- *
- * @internal
- */
-export function isLocalDirective(v: unknown): boolean {
-	if (!Predicate.isObject(v)) return false;
-	const keys = Object.keys(v);
-	return keys.length > 0 && keys.every((k) => DIRECTIVE_KEYS.has(k));
 }
 
 /** Union/difference two records or two arrays; managed is the left operand. */

@@ -1035,6 +1035,19 @@ describe("freeze and the patch shapes it cannot merge", () => {
 		);
 	}
 
+	it.effect("refuses a wrapped local.patchedDependencies, which the merge does not unwrap", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				freeze(
+					cfg({
+						local: { patchedDependencies: { value: { "l@1.0.0": "l.patch" }, enforcement: "warn" } },
+					}),
+				),
+			);
+			expect(error.message).toBe(MESSAGE);
+		}),
+	);
+
 	it.effect("accepts a flat map, wrapped or not", () =>
 		Effect.gen(function* () {
 			const flat = { "a@1.0.0": "p.patch" };

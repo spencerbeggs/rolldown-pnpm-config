@@ -9,6 +9,7 @@ import { PnpmWorkspaceFile } from "@effected/pnpm";
 import { Effect, Result } from "effect";
 import { runExport } from "../../src/cli/commands/export.js";
 import { runPreviewViews } from "../../src/cli/commands/preview.js";
+import { plainText } from "./utils/doc.js";
 import { provideNodeFs } from "./utils/fs.js";
 
 const parseWorkspace = (source: string): Record<string, unknown> => ({
@@ -263,6 +264,45 @@ describe("runExport patch merge", () => {
 				expect(parseWorkspace(readFileSync(result.path, "utf8")).patchedDependencies).toEqual({
 					rules: { "b@1.0.0": "manual/b.patch", "left-pad@1.3.0": "manual/left-pad.patch" },
 				});
+			}).pipe(provideNodeFs),
+		);
+
+		it.effect("fails, and writes nothing, for section keys beside package entries", () =>
+			Effect.gen(function* () {
+				const source = "patchedDependencies:\n  unused: ignore\n  a@1.0.0: a.patch\n";
+				writeFileSync(join(root, "pnpm-workspace.yaml"), source, "utf8");
+				const error = yield* Effect.flip(exportOnce());
+				expect(error.message).toContain('"a@1.0.0" beside `rules` or `unused`');
+				expect(readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")).toBe(source);
+				const preview = yield* Effect.flip(
+					runPreviewViews({
+						configFile: join(root, "examples", "savvy", "savvy.build.ts"),
+						workspacePath: join(root, "pnpm-workspace.yaml"),
+					}),
+				);
+				expect(preview.message).toContain('"a@1.0.0" beside `rules` or `unused`');
+			}).pipe(provideNodeFs),
+		);
+
+		it.effect("preview shows an explicit plugin map under rules, as export writes it", () =>
+			Effect.gen(function* () {
+				writeFileSync(
+					join(root, "pnpm-workspace.yaml"),
+					"patchedDependencies:\n  rules:\n    b@1.0.0: b.patch\n",
+					"utf8",
+				);
+				authorMap('{ "left-pad@1.3.0": "manual/left-pad.patch" }');
+				const views = yield* runPreviewViews({
+					configFile: join(root, "examples", "savvy", "savvy.build.ts"),
+					workspacePath: join(root, "pnpm-workspace.yaml"),
+				});
+				const text = plainText(views.full);
+				expect(text).toMatch(/rules:/);
+				expect(text).toMatch(/left-pad@1\.3\.0: manual\/left-pad\.patch/);
+				// Both entries sit at the same depth, under `rules`, not beside it.
+				const column = (needle: string) => (text.split("\n").find((l) => l.includes(needle)) ?? "").indexOf(needle);
+				expect(column("left-pad@1.3.0")).toBeGreaterThan(0);
+				expect(column("left-pad@1.3.0")).toBe(column("b@1.0.0"));
 			}).pipe(provideNodeFs),
 		);
 

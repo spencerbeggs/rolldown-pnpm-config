@@ -1,5 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
-import { flattenPatches, foldPatches, isPatchSection, patchShapeError } from "../../src/patches/shape.js";
+import {
+	flattenPatches,
+	foldPatches,
+	isPatchSection,
+	mixedSectionError,
+	patchShapeError,
+} from "../../src/patches/shape.js";
 
 describe("isPatchSection", () => {
 	it("tells a section from a map by its value types", () => {
@@ -8,6 +14,10 @@ describe("isPatchSection", () => {
 		expect(isPatchSection({ rules: "rules.patch" })).toBe(false);
 		expect(isPatchSection({ rules: "rules.patch", unused: "warn" })).toBe(false);
 		expect(isPatchSection({ unused: "unused.patch" })).toBe(false);
+		expect(isPatchSection({ unused: "ignored" })).toBe(false);
+		// A bare `rules:` is null, which counts as absent.
+		expect(isPatchSection({ rules: null, unused: "ignore" })).toBe(true);
+		expect(isPatchSection({ rules: null })).toBe(false);
 		expect(isPatchSection({ "a@1": "p.patch" })).toBe(false);
 		expect(isPatchSection(undefined)).toBe(false);
 		expect(isPatchSection([])).toBe(false);
@@ -23,7 +33,29 @@ describe("patchShapeError", () => {
 	});
 });
 
+describe("mixedSectionError", () => {
+	it("names package entries held beside section keys", () => {
+		expect(mixedSectionError({ unused: "ignore", "a@1.0.0": "a.patch" })).toContain(
+			'"a@1.0.0" beside `rules` or `unused`',
+		);
+		expect(mixedSectionError({ rules: { "a@1": "a.patch" }, "b@1": "b.patch" })).toContain('"b@1"');
+	});
+
+	it("passes a clean section and a plain map", () => {
+		expect(mixedSectionError({ rules: { "a@1": "a.patch" }, unused: "warn" })).toBeUndefined();
+		expect(mixedSectionError({ unused: "warn" })).toBeUndefined();
+		expect(mixedSectionError({ "a@1": "a.patch" })).toBeUndefined();
+		expect(mixedSectionError(undefined)).toBeUndefined();
+	});
+});
+
 describe("flattenPatches and foldPatches", () => {
+	it("reads a null rules as no rules and writes a mapping over it", () => {
+		const held = { rules: null, unused: "ignore" };
+		expect(flattenPatches(held)).toEqual({});
+		expect(foldPatches(held, { "a@1": "a.patch" })).toEqual({ rules: { "a@1": "a.patch" }, unused: "ignore" });
+	});
+
 	const section = { rules: { "a@1": { path: "a.patch", unused: "warn" }, "b@1": "b.patch" }, unused: "ignore" };
 
 	it("flattens a section and a map of objects to paths", () => {
