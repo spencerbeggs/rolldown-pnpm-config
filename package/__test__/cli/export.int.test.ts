@@ -613,7 +613,7 @@ describe("runExport writes the spelling the pinned pnpm reads", () => {
 				"updateConfig:\n  ignoreDependencies:\n    - x\n",
 			);
 			const out = yield* t.export();
-			expect(out.update).toEqual({ ignoreDeps: ["m", "x"] });
+			expect(out.update).toEqual({ ignoreDeps: ["x", "m"] });
 			expect("updateConfig" in out).toBe(false);
 		}).pipe(provideNodeFs),
 	);
@@ -786,6 +786,15 @@ describe("runExport keeps the file's comments when a setting moves", () => {
 	const count = (text: string, comment: string) => text.split("\n").filter((l) => l.endsWith(comment)).length;
 	const topKeys = (text: string) => Object.keys(parseWorkspace(text));
 
+	const at = (value: unknown, path: string): unknown =>
+		path.split(".").reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], value);
+	const list = (...items: string[]) => [
+		"    # above first",
+		`    - ${items[0]} # after first`,
+		"    # above second",
+		`    - ${items[1]}`,
+	];
+
 	it.effect.each([
 		{
 			name: "flat overrides moved under rules, on 12",
@@ -793,7 +802,7 @@ describe("runExport keeps the file's comments when a setting moves", () => {
 			managed: "warnUnusedOverrides: false",
 			source: file("overrides:", "  # above a", '  a: "1" # after a', "  # above b", '  b: "2"'),
 			comments: ["# above a", "# after a", "# above b"],
-			moved: ["overrides"],
+			moved: { path: "overrides.rules", value: { a: "1", b: "2" } },
 		},
 		{
 			name: "flat catalog moved under entries, on 12",
@@ -801,7 +810,7 @@ describe("runExport keeps the file's comments when a setting moves", () => {
 			managed: "catalogPrune: true",
 			source: file("catalog:", "  # above a", '  a: "1" # after a', "  # above b", '  b: "2"'),
 			comments: ["# above a", "# after a", "# above b"],
-			moved: ["catalog"],
+			moved: { path: "catalog.entries", value: { a: "1", b: "2" } },
 		},
 		{
 			name: "catalogs.default moved to catalog.entries beside a named catalog, on 12",
@@ -819,7 +828,7 @@ describe("runExport keeps the file's comments when a setting moves", () => {
 				'    d: "1" # after d',
 			),
 			comments: ["# above a", "# after a", "# above b", "# above d", "# after d"],
-			moved: ["catalogs"],
+			moved: { path: "catalog.entries", value: { a: "1", b: "2" } },
 		},
 		{
 			name: "flat catalogs.y moved under entries, on 13",
@@ -827,21 +836,51 @@ describe("runExport keeps the file's comments when a setting moves", () => {
 			managed: "catalogPrune: true",
 			source: file("catalogs:", "  y:", "    # above d", '    d: "1" # after d', "    # above e", '    e: "2"'),
 			comments: ["# above d", "# after d", "# above e"],
-			moved: ["catalogs"],
+			moved: { path: "catalogs.y.entries", value: { d: "1", e: "2" } },
 		},
-	])("keeps every comment once and the key order: $name", ({ pnpm, managed, source, comments, moved }) =>
+		{
+			name: "updateConfig.ignoreDependencies moved to update.ignoreDeps with an item added, on 12",
+			pnpm: "12.30.1",
+			managed: 'updateConfig: { ignoreDependencies: ["m"] }',
+			source: file("updateConfig:", "  ignoreDependencies:", ...list("x", "y")),
+			comments: ["# above first", "# after first", "# above second"],
+			// The kit writes an added item last.
+			moved: { path: "update.ignoreDeps", value: ["x", "y", "m"] },
+			gone: "updateConfig",
+		},
+		{
+			name: "auditConfig.ignoreGhsas moved to audit.ignore with an item added, on 12",
+			pnpm: "12.30.1",
+			managed: 'auditConfig: { ignoreGhsas: ["GHSA-m"] }',
+			source: file("auditConfig:", "  ignoreGhsas:", ...list("GHSA-x", "GHSA-y")),
+			comments: ["# above first", "# after first", "# above second"],
+			moved: { path: "audit.ignore", value: ["GHSA-x", "GHSA-y", "GHSA-m"] },
+			gone: "auditConfig",
+		},
+	] as ReadonlyArray<{
+		name: string;
+		pnpm: string;
+		managed: string;
+		source: string;
+		comments: string[];
+		moved: { path: string; value: unknown };
+		gone?: string;
+	}>)("keeps every comment once and the key order: $name", ({ pnpm, managed, source, comments, moved, gone }) =>
 		Effect.gen(function* () {
 			const t = exportFixture(`${CATALOGS} ${managed}`, source, pnpm);
-			yield* t.export();
+			const out = yield* t.export();
 			const first = t.text();
+			expect(at(out, moved.path)).toEqual(moved.value);
+			if (gone !== undefined) expect(out).not.toHaveProperty(gone);
 			for (const comment of [
 				...comments,
 				...HEAD.filter((l) => l.includes("#")).map((l) => l.slice(l.indexOf("#"))),
 				TAIL,
 			])
 				expect(count(first, comment), comment).toBe(1);
-			const before = topKeys(source).filter((k) => !moved.includes(k));
-			expect(topKeys(first).filter((k) => before.includes(k))).toEqual(before);
+			// The keys the file had and still has keep their order.
+			const kept = topKeys(source).filter((key) => key !== gone);
+			expect(topKeys(first).filter((key) => kept.includes(key))).toEqual(kept);
 			yield* t.export();
 			expect(t.text()).toBe(first);
 		}).pipe(provideNodeFs),
