@@ -771,3 +771,93 @@ describe("runExport writes the spelling the pinned pnpm reads", () => {
 		}).pipe(provideNodeFs),
 	);
 });
+
+describe("runExport keeps the file's comments when a setting moves", () => {
+	const CATALOGS = 'catalogs: { x: { packages: { c: "1" } } },';
+	const HEAD = [
+		"# top comment",
+		"packages:",
+		'  - "pkg/*" # after a value',
+		"# above an unmanaged setting",
+		"nodeLinker: hoisted",
+	];
+	const TAIL = "# last comment";
+	const file = (...body: string[]) => [...HEAD, ...body, TAIL, ""].join("\n");
+	const count = (text: string, comment: string) => text.split("\n").filter((l) => l.endsWith(comment)).length;
+	const topKeys = (text: string) => Object.keys(parseWorkspace(text));
+
+	it.effect.each([
+		{
+			name: "flat overrides moved under rules, on 12",
+			pnpm: "12.30.1",
+			managed: "warnUnusedOverrides: false",
+			source: file("overrides:", "  # above a", '  a: "1" # after a', "  # above b", '  b: "2"'),
+			comments: ["# above a", "# after a", "# above b"],
+			moved: ["overrides"],
+		},
+		{
+			name: "flat catalog moved under entries, on 12",
+			pnpm: "12.30.1",
+			managed: "catalogPrune: true",
+			source: file("catalog:", "  # above a", '  a: "1" # after a', "  # above b", '  b: "2"'),
+			comments: ["# above a", "# after a", "# above b"],
+			moved: ["catalog"],
+		},
+		{
+			name: "catalogs.default moved to catalog.entries beside a named catalog, on 12",
+			pnpm: "12.30.1",
+			managed: "catalogPrune: true",
+			source: file(
+				"catalogs:",
+				"  default:",
+				"    # above a",
+				'    a: "1" # after a',
+				"    # above b",
+				'    b: "2"',
+				"  y:",
+				"    # above d",
+				'    d: "1" # after d',
+			),
+			comments: ["# above a", "# after a", "# above b", "# above d", "# after d"],
+			moved: ["catalogs"],
+		},
+		{
+			name: "flat catalogs.y moved under entries, on 13",
+			pnpm: "13.0.0",
+			managed: "catalogPrune: true",
+			source: file("catalogs:", "  y:", "    # above d", '    d: "1" # after d', "    # above e", '    e: "2"'),
+			comments: ["# above d", "# after d", "# above e"],
+			moved: ["catalogs"],
+		},
+	])("keeps every comment once and the key order: $name", ({ pnpm, managed, source, comments, moved }) =>
+		Effect.gen(function* () {
+			const t = exportFixture(`${CATALOGS} ${managed}`, source, pnpm);
+			yield* t.export();
+			const first = t.text();
+			for (const comment of [
+				...comments,
+				...HEAD.filter((l) => l.includes("#")).map((l) => l.slice(l.indexOf("#"))),
+				TAIL,
+			])
+				expect(count(first, comment), comment).toBe(1);
+			const before = topKeys(source).filter((k) => !moved.includes(k));
+			expect(topKeys(first).filter((k) => before.includes(k))).toEqual(before);
+			yield* t.export();
+			expect(t.text()).toBe(first);
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("drops only the comment on a scalar that moves (auditLevel to audit.level)", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(`${CATALOGS} auditLevel: "high"`, file("auditLevel: high # ci"));
+			yield* t.export();
+			const first = t.text();
+			expect(first).not.toContain("# ci");
+			for (const comment of ["# top comment", "# after a value", "# above an unmanaged setting", TAIL])
+				expect(count(first, comment), comment).toBe(1);
+			expect(parseWorkspace(first).audit).toEqual({ level: "high" });
+			yield* t.export();
+			expect(t.text()).toBe(first);
+		}).pipe(provideNodeFs),
+	);
+});
