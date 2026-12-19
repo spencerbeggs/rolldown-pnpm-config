@@ -56,7 +56,7 @@ patchedDependencies:
   react@19.2.7: public/patches/react@19.2.7.patch
 ```
 
-The entries are merged by key, so patches owned by other plugins and any patch you registered by hand survive the rewrite. Your install uses the local path while consumers of the published plugin use the `.pnpm-config` path — the same patch, resolved correctly on both sides.
+The entries are merged by key, so patches owned by other plugins and any patch you registered by hand survive the rewrite. If your file uses a `{ rules, unused }` section or per-patch objects, `export` keeps that form and adds the plugin's patches under `rules`. Your install uses the local path while consumers of the published plugin use the `.pnpm-config` path — the same patch, resolved correctly on both sides.
 
 `export` also checks each entry against disk and prints a warning to stderr when a registered patch has no file (`warning: patch entry "<key>" has no file on disk`) or when its key does not derive from its filename. Run `rolldown-pnpm-config preview` to inspect the full set of entries before writing.
 
@@ -78,7 +78,13 @@ export const plugin = {
 } satisfies PluginConfig;
 ```
 
-`patchedDependencies: { strategy: "rewrite" }` is the default behavior once `public/patches/` contains files, so most authors leave both directives off and let discovery run. Set an explicit map when you want to register a patch path by hand and skip discovery entirely.
+`patchedDependencies: { strategy: "rewrite" }` is the default behavior once `public/patches/` contains files, so most authors leave both directives off and let discovery run. Set an explicit map when you want to register a patch path by hand and skip discovery entirely:
+
+```ts
+patchedDependencies: { "react@19.2.7": "node_modules/.pnpm-config/@acme/pnpm-config/patches/react@19.2.7.patch" },
+```
+
+The map goes from a package to a patch path, here and in `local.patchedDependencies`. pnpm also accepts a `{ rules, unused }` section and per-patch objects such as `{ path, unused }` in `pnpm-workspace.yaml`. The plugin config does not, and the build fails on them.
 
 ## Requirements and caveats
 

@@ -7,7 +7,7 @@ resource: ../../package/src/cli/commands/export.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-01T01:54:03Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: export-ts
     resource: ../../package/src/cli/commands/export.ts
@@ -17,9 +17,13 @@ sources:
     resource: ../../package/src/cli/local-merge.ts
   - id: effective-ts
     resource: ../../package/src/cli/effective.ts
+  - id: modernize-file-ts
+    resource: ../../package/src/cli/modernize-file.ts
+  - id: target-major-ts
+    resource: ../../package/src/cli/target-major.ts
 x-okfit-integrity:
   generated:
-    body: 8f175e612ad0a5cd
+    body: d73bd9ed6ba15ec9
 ---
 
 # export and preview commands
@@ -30,9 +34,11 @@ Runs the effective pipeline — freeze, filter to workspace fields,
 `excludeByRepo`, local directives, overlay, write — and materializes the
 result into the consuming repo's `pnpm-workspace.yaml`
 (`runExport`, `package/src/cli/commands/export.ts`). Prints a success
-line, `✓ Exported to <path>`, on stdout.[^export-ts] It also prints
-stale-entry and key-mismatch warnings to stderr from the patch reconcile
-report.[^export-ts]
+line, `✓ Exported to <path>`, on stdout.[^export-ts] It also prints to stderr
+one warning for each deprecated setting in the plugin config, then the
+stale-entry and key-mismatch warnings from the patch reconcile
+report.[^export-ts] `preview`, `upgrade` and `sync` print no deprecation
+warnings.
 
 An existing `pnpm-workspace.yaml` is edited in place rather than
 re-rendered. Comments, the author's key order, each scalar's quoting, line
@@ -42,7 +48,8 @@ sequence indentation and quote style, including quoting new keys, values or
 list items where their siblings quote by choice; new keys append to their
 mapping. A file whose edits would not parse back to the intended result
 (anchors, merge keys, colliding keys) is re-rendered whole in its own style.
-A new or empty file is rendered from scratch with sorted keys, 2-space
+A single value that moves to another key (`auditLevel` to `audit.level`) loses
+the comment on its line. A new or empty file is rendered from scratch with sorted keys, 2-space
 indent, unindented sequences and single quotes. See
 [the write-path decision](../decisions/workspace-write-path.md).[^export-ts]
 
@@ -59,7 +66,39 @@ setting (`WORKSPACE_FIELDS`, `package/src/cli/effective.ts`). Plugin-only
 keys such as `localPatchesDir`, which steers patch discovery, and any other
 key that is not a pnpm setting never reach `pnpm-workspace.yaml`, in the
 write or in the dry-run diff. `overrides` still always runs, so its
-file-protocol entries are preserved with no `local` at all.[^effective-ts]
+file-protocol entries are preserved with no `local` at all. With no managed
+`overrides` and no value for it in `local`, the file's own map is kept
+whole.[^effective-ts]
+
+## Spelling by pnpm major
+
+`export` and `preview` write the spelling the repository's pinned pnpm reads.
+The major comes from the `package.json` beside the workspace file:
+`devEngines.packageManager`, then `packageManager`, taking the lowest version a
+range allows. It is 13 when that is 13 or later, and 12 otherwise or with no
+pin.[^target-major-ts]
+
+Settings that hold one thing in several spellings form a group. A group is
+written in its current spelling when the plugin or `local` manages any member
+of it; every other group keeps the file's spelling:[^modernize-file-ts]
+
+| group | pnpm 12 | pnpm 13 |
+| --- | --- | --- |
+| `auditLevel`, `auditConfig` | `audit` | `audit` |
+| `updateConfig` | `update` | `update` |
+| `sideEffectsCacheReadonly` | `sideEffectsCache` | `sideEffectsCache` |
+| `warnUnusedOverrides` | `overrides: { rules, unused }` | `overrides: { rules, unused }` |
+| `catalogPrune`, `cleanupUnusedCatalogs` | `catalog: { entries, unused }` | `catalogs.<name>: { entries, unused }` |
+
+- The file's deprecated spellings are converted before the merge, so a file's
+  `updateConfig.ignoreDependencies` joins a managed ignore list.
+- A setting that converts only in part (`auditConfig` with `ignoreCves`) stays
+  whole in the file; the part pnpm reads also goes to `audit`.
+- An `updateConfig` beside `update`, which pnpm ignores, is removed.
+- A managed or `local` prune policy is written on every catalog in the file. On
+  pnpm 12 a `catalogs.default` moves to `catalog`, the one place that holds
+  the policy. When the plugin stops setting a policy, an `unused` an earlier
+  export wrote stays.
 
 ## Union fields keep the file's entries
 
@@ -99,7 +138,9 @@ file-only keys are kept under it, `rewrite` returns the managed value, and
 `difference` removes the keys its `value` names (a list of key names, or a
 map whose keys are removed) from file merged with managed. `export`'s
 own `patchedDependencies` step still lays this plugin's discovered patches,
-at their local paths, over the result.[^export-ts]
+at their local paths, over the result.[^export-ts] The file's patch section or
+per-patch objects keep their form (see
+[patch distribution](patch-distribution.md)).
 
 `preview` shows the same result for union and map fields, since it is built
 from the same pipeline.
@@ -109,7 +150,9 @@ from the same pipeline.
 `export` writes the default catalog under the key the consumer's
 `pnpm-workspace.yaml` already uses: flat `catalog`, nested `catalog` with
 sub-keys, or `catalogs.default`; when the file has neither it writes
-`catalogs.default`, and it never writes both. Nested `overrides` in the file
+`catalogs.default`, and it never writes both. A prune policy overrides this
+(see [spelling by pnpm major](#spelling-by-pnpm-major)). A named catalog the
+file holds as `{ entries, unused }` stays in that form. Nested `overrides` in the file
 stays nested (`rules`, `unused`). The default catalog merges per package with
 the file's own entries: the managed value wins on a shared key and entries only
 the file holds are kept. Preview and the sync export gate read either spelling,
@@ -158,3 +201,5 @@ from the directory the CLI was invoked in.[^export-ts][^preview-ts]
 [^preview-ts]: preview-ts
 [^local-merge-ts]: local-merge-ts
 [^effective-ts]: effective-ts
+[^modernize-file-ts]: modernize-file-ts
+[^target-major-ts]: target-major-ts

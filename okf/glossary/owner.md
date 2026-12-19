@@ -1,12 +1,12 @@
 ---
 type: Glossary
 title: owner
-description: A package-name glob on a family whose regular dependency edges into the family's members are pinned by a generated `<owner>><member>` override; it never pins a peer edge.
+description: "A package-name glob on a family whose regular dependency edges into the family's members are pinned by a generated `<owner>><member>:prod` override; it leaves the owner's peer ranges alone."
 status: draft
 resource: ../../package/src/plugin/families.ts
 generated:
   by: okfit/claude-code
-  at: 2026-11-30T23:49:31Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: families
     resource: ../../package/src/plugin/families.ts
@@ -14,7 +14,7 @@ sources:
     resource: ../../package/__test__/integration/families-install.int.test.ts
 x-okfit-integrity:
   generated:
-    body: b2e99b75b9f462f2
+    body: 670e646548d2e435
 ---
 
 # owner
@@ -25,22 +25,24 @@ it has nothing to do with which command "owns" an entry (`upgrade` npm
 entries, `sync` workspace ones).
 
 For each owner and each member, the build emits one pnpm override,
-`"<owner>><member>": "<member's exact version>"`, written with the glob as
+`"<owner>><member>:prod": "<member's exact version>"`, written with the glob as
 authored (pnpm 12.24 accepts a glob parent selector: `ow*` pins `own` and
 leaves `other`).[^families][^install-test] It pins the
 edges from packages matching the owner into the member, and nothing else:
 
-- **Dependency edges only.** pnpm never applies such an override to a peer
-  edge: the owner's declared peer range is rewritten, but it still resolves
-  the consumer's copy. A member an owner reaches through a peer is fixed by
-  the consumer's own `catalog:<name>` dependency, which a family member's
-  exact version already pins.[^install-test]
+- **Regular dependencies only.** The `:prod` suffix keeps the override off the
+  owner's declared peer range, which an untyped key would rewrite. A member an
+  owner reaches through a peer is fixed by the consumer's own
+  `catalog:<name>` dependency, which a family member's exact version already
+  pins.[^install-test] A member the owner lists under `optionalDependencies`
+  or `devDependencies` is not pinned.
 - **Never graph-wide.** A package that matches no owner keeps its own
   resolution of the member, so a graph may hold two copies.
 
 The owner side carries no version, so it follows whatever version `sync`
-moves the owner to. An authored `overrides` selector wins over a generated
-one with the same spelling. See
+moves the owner to. An authored untyped or `:prod` key with the same
+parent and target replaces the generated one; an authored untyped key with a
+different range on either side makes the generated key untyped. See
 [catalog families](../decisions/catalog-families.md).
 
 [^families]: `package/src/plugin/families.ts`

@@ -7,7 +7,7 @@ resource: ../../package/src/cli/main.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-01T04:09:49Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: main
     resource: ../../package/src/cli/main.ts
@@ -29,7 +29,7 @@ tags:
   - dx
 x-okfit-integrity:
   generated:
-    body: 51c8afb2f63aab43
+    body: b121ec0501e99b88
 ---
 
 # CLI output, audience and exit codes
@@ -58,8 +58,8 @@ that is not a terminal gets none.
   report, and under `--format json` exactly one single-line JSON document and
   nothing else.[^upgrade]
 - **stderr** carries warnings (unresolvable packages, malformed pending
-  changesets, interop conflicts,
-  stale patch entries), every failure report, and the help that
+  changesets, interop conflicts, stale patch entries, and the deprecated
+  settings `export` finds in the plugin config), every failure report, and the help that
   accompanies a usage error.[^bin-e2e] A failure that wraps a foreign
   error (a YAML parse, a spawn, a schema decode) quotes that error's
   message, never its class name (`Fmt.errorText`, or `Fmt.describe` for a

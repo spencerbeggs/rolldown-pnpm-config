@@ -119,11 +119,13 @@ catalogs: {
   and never `source: "workspace"`. Members need not share a version.
 - A package belongs to one family. A family `name` is unique across the
   whole config, not only within its catalog.
-- Each owner glob adds `"<owner>><member>": "<version>"` to `overrides`.
-  It pins the owner's regular dependency edges only: pnpm never overrides a
-  peer edge, so a member the owner reaches as a peer is fixed by the
-  consumer's own `catalog:<name>` dependency. Nothing is pinned graph-wide.
-  An authored `overrides` selector wins over a generated one.
+- Each owner glob adds `"<owner>><member>:prod": "<version>"` to `overrides`.
+  It pins the owner's regular `dependencies` only. The owner's declared peer
+  range is left alone, so a member the owner reaches as a peer is fixed by the
+  consumer's own `catalog:<name>` dependency. A member under the owner's
+  `optionalDependencies` or `devDependencies` is not pinned, and nothing is
+  pinned graph-wide. An authored untyped or `:prod` key for the same owner and
+  member replaces the generated one.
 - `upgrade --yes` and `--check` skip members; `--check` lists a newer member
   as informational and still exits 0. A member's peer is skipped with it: a
   family's peers re-derive only on a `--family` run. `upgrade --yes --family <name>`
@@ -174,7 +176,9 @@ Read-only forms are fine: `pnpm:preview`, `upgrade --check`,
 `export` writes the default catalog under the key the consumer's
 `pnpm-workspace.yaml` already uses (flat `catalog`, nested `catalog` with
 sub-keys, or `catalogs.default`; neither: `catalogs.default`), never both.
-Nested `overrides` in the file stays nested. The default catalog merges per
+Nested `overrides` in the file stays nested. A managed prune policy changes
+this: see "Deprecated settings and pnpm 13" in
+[options.md](options.md). The default catalog merges per
 package with the file's own entries: the managed value wins on a shared key,
 and entries only the file holds stay. Named catalogs merge the same way, as
 an install does; `local: { catalogs: { strategy: "rewrite" } }` makes each
@@ -185,18 +189,19 @@ removed by hand or by a `rewrite`.
 
 For fields whose runtime strategy is a union (`publicHoistPattern`,
 `hoistPattern`, `minimumReleaseAgeExclude`, `trustPolicyExclude`,
-`supportedArchitectures`, `auditConfig`, `ignoredOptionalDependencies`,
+`supportedArchitectures`, `ignoredOptionalDependencies`,
 `requiredScripts`, `syncInjectedDepsAfterScripts`,
 `mergeGitBranchLockfilesBranchPattern`, `gitShallowHosts`), `export` writes
 the managed value plus every entry already in `pnpm-workspace.yaml`, as an
 install does. An entry the plugin stops managing therefore stays in the file.
 
 Map fields do the same (`packageExtensions`, `allowedDeprecatedVersions`,
-`updateConfig`, `catalog`, `patchedDependencies`, `configDependencies`,
+`catalog`, `patchedDependencies`, `configDependencies`,
 `nodeDownloadMirrors`, and the `audit` and `update` sections). `export`
 keeps every key only the file holds, but on a key both hold the managed value
 wins, so a managed change (a catalog or `configDependencies` bump) is written
-to `pnpm-workspace.yaml`. Section list keys (`audit.ignore`) are unioned. A
+to `pnpm-workspace.yaml`. Section list keys (`audit.ignore`,
+`update.ignoreDeps`) are unioned. A
 repo that needs its own value for a managed key sets it under `local`.
 
 - Pruning those entries is the user's job. Point them out; do not delete

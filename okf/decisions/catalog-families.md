@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: A catalog declares locked families whose overrides are scoped to their owners
-description: "`catalogs.<name>.families` lists release families by name; every member is an exact npm entry that `upgrade` moves only under `--family`, and each owner glob pins the members on its regular dependency edges with `<owner>><member>` overrides, never graph-wide. It replaces `overridesFromCatalogs`, which now fails the build."
+description: "`catalogs.<name>.families` lists release families by name; every member is an exact npm entry that `upgrade` moves only under `--family`, and each owner glob pins the members on its regular dependency edges with `<owner>><member>:prod` overrides, never graph-wide. It replaces `overridesFromCatalogs`, which now fails the build."
 status: stable
 tags:
   - deps
@@ -9,7 +9,7 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-03T19:13:05Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: families
     resource: ../../package/src/plugin/families.ts
@@ -28,10 +28,10 @@ sources:
   - id: owner
     resource: conversation with the repository owner
     author: human:spencer
-    last_modified: 2026-11-30T00:00:00Z
+    last_modified: 2026-12-18T00:00:00Z
 x-okfit-integrity:
   generated:
-    body: 352d5c19bdd07f79
+    body: 3d2b81f638c460ac
   verified:
     by: human:spencer
     at: 2026-12-03T19:16:36Z
@@ -61,12 +61,13 @@ graph-wide and rewrote the shipped catalog to the pinned version; no
 earlier Decision recorded it, so this one stands alone rather than
 superseding one.
 
-Two pnpm 12.24 facts were measured in a real install:
+Two pnpm facts were measured in a real install:
 
-- **pnpm does not apply a parent-scoped override to a peer edge.**
+- **An untyped parent-scoped override rewrites the parent's peer range.**
   `own>is-number: 6.0.0` rewrote `own`'s declared peer range, but `own`
   still resolved the consumer's `is-number@7.0.0` and printed a peer
-  warning. A regular dependency edge (`dep>is-number`) was pinned.[^install-test]
+  warning. `own>is-number:prod` pins the regular dependency and leaves the peer
+  range alone.[^install-test]
 - **pnpm accepts a glob parent selector.** An owner of `ow*` pinned the
   `own` edge to the member's version and left `other`, which the glob
   misses, on the consumer's 7.0.0; with the owner removed the `own` edge
@@ -90,7 +91,7 @@ owners? }`, resolved at build time by `resolveFamilies`:[^families][^catalogs]
   and an `owners` of `"own-*"` would emit `*>member`, a graph-wide pin.
 - **Locked means exact.** Every member's `dependency` must be one exact
   version, or the build fails. Every `@effected/*` package reaches `effect`
-  through a peer, and the peer limitation above means the only thing that
+  through a peer, which an owner override leaves alone, so the only thing that
   fixes the `effect` they run against is the consumer's own direct
   dependency, the served `catalog:<name>` value. A `~4.1.7` member would
   drift to 4.1.9 under every owner. Members need not share one version.
@@ -98,16 +99,22 @@ owners? }`, resolved at build time by `resolveFamilies`:[^families][^catalogs]
   build: a locked entry cannot be one `sync` moves (see
   [sync owns workspace entries](sync-owns-workspace-entries.md)).
 - **Owner-scoped overrides.** Each owner glob emits one `overrides` entry
-  per member, `"<owner>><member>": "<member's exact version>"`, written as
-  authored: pnpm accepts the glob parent, so nothing is expanded. These pin
+  per member, `"<owner>><member>:prod": "<member's exact version>"`, written
+  as authored: pnpm accepts the glob parent, so nothing is expanded. These pin
   regular `dependencies` edges only, such as a kit tool that depends on the
-  kit exactly. They cannot pin a peer. No override ever pins a member
+  kit exactly. The owner's peer ranges stay as declared, and a member under its
+  `optionalDependencies` or `devDependencies` is not pinned; the owner accepted
+  that trade.[^owner] No override ever pins a member
   graph-wide. A family of one locks a standalone tool and emits nothing
   unless it has owners.
 - **Plain `overrides` stay.** The generated entries merge under the authored
-  `overrides`, and an authored selector wins over a generated one with the
-  same canonical spelling (`OverrideKey` format), so pnpm never sees one
-  selector twice.[^families] With only generated entries, `overrides` still
+  `overrides`. An authored untyped or `:prod` key with the same parent and
+  target, ranges included, replaces the generated one. pnpm ranks `:prod` above
+  an untyped key, so an authored untyped key with a different range on either
+  side would lose on the edges it covers. The generated key is then written
+  untyped, and pnpm's specificity ranking decides. Outside the authored range
+  that owner's peer range can then be rewritten.[^families] With only
+  generated entries, `overrides` still
   materializes.[^freeze] An authored override cannot contradict a family,
   though: a global selector (no parent) whose target is a member and whose
   value is not the member's exact version fails the build, because it would
@@ -146,6 +153,9 @@ owners? }`, resolved at build time by `resolveFamilies`:[^families][^catalogs]
 - **A ceiling range as the override value.** The owner said patches break
   and two copies beat a forced dedupe, so inside the owners' edges only the
   exact version is acceptable.[^owner]
+- **Untyped owner overrides.** They also pin optional dependencies, but they
+  rewrite the owner's declared peer range to one exact version, so a
+  consumer inside the declared range can get a peer warning.
 - **Expanding a glob owner over the catalog's entries.** Planned as the
   fallback if pnpm refused a glob parent; the measurement showed pnpm
   accepts it, so the selector is written as authored.
@@ -154,9 +164,9 @@ owners? }`, resolved at build time by `resolveFamilies`:[^families][^catalogs]
 
 - **Losing the global `@effect/tsgo` pin is accepted** (owner): the
   consumer's direct `catalog:<name>` value stays exact.[^owner]
-- **A satellite shipping ahead of core is out of scope.** An override would
-  only rewrite that satellite's declared peer range and would not change
-  resolution.
+- **A satellite shipping ahead of core is out of scope.** A family override
+  does not touch that satellite's declared peer range. An author who wants to
+  widen it writes a `:peer` override.
 - **`allowedVersionsFromCatalogs` starts emitting rules for members.** It
   derives rules only from exact entries, so once a family's members are exact
   it emits, for effected's satellites, `@effect/x@4.1.7>effect`. That is the

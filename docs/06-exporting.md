@@ -11,7 +11,55 @@ npx rolldown-pnpm-config export [path]
 
 With no `path` argument the command finds the nearest `pnpm-workspace.yaml` walking up from the current directory. The optional path argument points at a specific file.
 
-The export command normalizes the file: it parses the existing YAML, merges the managed config in, sorts keys and array fields by character code (so uppercase sorts before lowercase, and the order is the same on every machine), then re-emits the whole file. Comments are not preserved. Fields and catalogs the plugin does not manage are left untouched.
+The command edits the file in place. Comments, key order, quoting and unchanged lines stay as they are. When a single value moves to another key, such as `auditLevel` to `audit.level`, the comment on that line is lost. Fields and catalogs the plugin does not manage are left untouched. A file that does not exist yet is written with sorted keys.
+
+After writing, `export` prints a warning for each [deprecated setting](./04-pnpm-settings-coverage.md#deprecated-settings) in the plugin config.
+
+## Which spelling export writes
+
+pnpm 12 and pnpm 13 write some settings differently. `export` picks the major from the `package.json` beside the workspace file: `devEngines.packageManager` first, then `packageManager`. For a range it uses the lowest version the range allows. With neither field it writes for pnpm 12.
+
+For the settings that the plugin or `local` manages, it writes the current spelling:
+
+| Setting | pnpm 12 | pnpm 13 |
+| ------- | ------- | ------- |
+| audit level and ignored advisories | `audit` | `audit` |
+| update ignore list | `update` | `update` |
+| read-only side effects cache | `sideEffectsCache` | `sideEffectsCache` |
+| unused override policy | `overrides: { rules, unused }` | `overrides: { rules, unused }` |
+| catalog prune policy | `catalog: { entries, unused }` | `catalogs.<name>: { entries, unused }` in every catalog |
+
+For example, this config prunes unused catalog entries:
+
+```ts
+catalog: { entries: { zod: "^4.0.0" }, unused: "prune" },
+```
+
+On pnpm 12 `export` writes:
+
+```yaml
+catalog:
+  entries:
+    zod: ^4.0.0
+  unused: prune
+```
+
+On pnpm 13 it writes the policy into each catalog:
+
+```yaml
+catalogs:
+  default:
+    entries:
+      zod: ^4.0.0
+    unused: prune
+```
+
+Deprecated spellings already in the file are converted first, so `updateConfig.ignoreDependencies` in the file joins a managed `update.ignoreDeps`. A few rules apply:
+
+- A deprecated setting keeps its spelling when neither the plugin nor `local` manages that setting.
+- A setting that converts only in part, such as an `auditConfig` that holds `ignoreCves`, stays whole in the file. The part pnpm reads is also written under `audit`.
+- An `updateConfig` beside `update` is removed when the plugin or `local` manages `update`, because pnpm ignores it.
+- When the plugin stops setting a prune policy, an `unused` that an earlier export wrote stays in the file. Remove it by hand.
 
 ## Previewing changes before writing
 
@@ -51,7 +99,7 @@ A colour legend sits below the tab bar and tracks the active tab: Changes and Fu
 
 ## What export preserves
 
-The export does not delete catalogs or fields it does not manage. A managed catalog, default or named, is merged per package with the file's catalog of the same name, as an install merges them: the managed value wins on a package both hold, and a package only the file holds is kept, so a package the plugin stops serving stays in the file until you remove it. `local: { catalogs: { strategy: "rewrite" } }` makes each managed named catalog replace the file's instead. Within managed fields, `overrides` entries whose value starts with `file:`, `link:`, `workspace:` or `portal:` are copied back from the existing file on every run. This preserves local path references and workspace links that the consuming repo added and the managed config has no opinion on. The default preserve list is `["file", "link", "workspace", "portal"]` — it applies even when no `local.overrides` directive is set.
+The export does not delete catalogs or fields it does not manage. A managed catalog, default or named, is merged per package with the file's catalog of the same name, as an install merges them: the managed value wins on a package both hold, and a package only the file holds is kept, so a package the plugin stops serving stays in the file until you remove it. `local: { catalogs: { strategy: "rewrite" } }` makes each managed named catalog replace the file's instead. When neither the plugin nor `local` sets any overrides, the file's `overrides` stay whole. When the plugin manages `overrides`, its map replaces the file's, except that entries whose value starts with `file:`, `link:`, `workspace:` or `portal:` are copied back from the existing file on every run. This preserves local path references and workspace links that the consuming repo added and the managed config has no opinion on. The default preserve list is `["file", "link", "workspace", "portal"]`. It applies even when no `local.overrides` directive is set.
 
 ## The `local` field
 
@@ -67,6 +115,8 @@ Each entry in `local` is either a bare value (which overwrites the managed value
 | `{ strategy: "difference", value }` | Remove keys in `value` from the managed record, or remove elements from the managed array (an object element matches by value, whatever its key order). |
 | `{ strategy: "rewrite" }` | No value: writes the managed value alone and drops the entries the file would otherwise keep. On `catalogs`, each managed named catalog replaces the file's by name. |
 | `{ preserve: [...protocols] }` | For `overrides` only: copy back entries from the existing file whose value starts with a listed protocol prefix. Overrides the default `["file","link","workspace","portal"]` list. |
+
+A deprecated key in `local`, such as `local.auditLevel`, acts on the managed `audit.level`. Setting the same key in both spellings is an error, and so is a directive on either one when both are set: write it all under `audit`.
 
 A full example:
 

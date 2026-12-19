@@ -6,8 +6,8 @@ resource: ../../package/src/registry.ts
 x-okfit-kind: package
 status: stable
 generated:
-  by: claude-code/opus
-  at: 2026-11-30T23:24:43Z
+  by: okfit/claude-code
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: registry
     resource: ../../package/src/registry.ts
@@ -17,7 +17,7 @@ sources:
     resource: "npm:@effected/pnpm/settings"
 x-okfit-integrity:
   generated:
-    body: d515c982d3fd0fa4
+    body: 9bd29398539f9478
 ---
 
 # Settings policy table
@@ -44,12 +44,21 @@ Everything else is derived from the table and the catalog:
 - `WORKSPACE_FIELDS`: the managed fields whose catalog `locations` include
   `workspace`, the set `export` and `preview` write to
   `pnpm-workspace.yaml`.[^registry]
+- `prefilledOf`, `derivedPathsOf` and `declaredSourcesOf`: the fixed defaults
+  pnpm fills in for a field, the key paths that also set it, and whether pnpm
+  reads it from its global config or the environment, over pnpm 12 and
+  13. `freeze` puts them in the manifest (see [runtime](runtime.md)). A field
+  whose default pnpm computes (`networkConcurrency`, `workspaceConcurrency`,
+  `virtualStoreDirMaxLength`) has none, so its managed value applies only
+  through `export`.[^registry]
 - `ManagedField` / `MANAGED_FIELDS`: the key set, consumed by the runtime
   strategy table through the manifest (see [runtime](runtime.md)).
 
 `freeze` also refuses, by name and with what to use instead, the settings
 earlier releases offered that pnpm 12 does not read, and refuses a pnpm 12
-setting the table has no policy for.[^freeze]
+setting the table has no policy for.[^freeze] Which managed settings are
+deprecated, and what replaces them, is the catalog's answer too; no list is
+kept here.
 
 ## What lives inside
 

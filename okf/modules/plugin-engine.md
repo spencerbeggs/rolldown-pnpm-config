@@ -7,7 +7,7 @@ x-okfit-kind: package
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-01T01:54:03Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: plugin-index
     resource: ../../package/src/plugin/index.ts
@@ -17,9 +17,11 @@ sources:
     resource: ../../package/src/plugin/serialize.ts
   - id: families
     resource: ../../package/src/plugin/families.ts
+  - id: deprecations
+    resource: ../../package/src/plugin/deprecations.ts
 x-okfit-integrity:
   generated:
-    body: b7777c62bf83b5c9
+    body: fa0e17ee4416cf9d
 ---
 
 # Plugin engine
@@ -31,28 +33,30 @@ with the inline `PluginConfig` object and serves two virtual modules to the
 bundler: the pnpmfile and a standalone catalogs module. It is a standard
 tsdown/rolldown plugin with no hard dependency on `@savvy-web/bundler`. This
 is the only place Effect runs (`freeze`, `@internal`,
-`package/src/plugin/freeze.ts:56`); the runtime it serializes into is
+`package/src/plugin/freeze.ts`); the runtime it serializes into is
 zero-dependency (see [runtime](runtime.md)). The Effect freeze runs once and
 is memoized on the plugin closure, because the bundler invokes the plugin
 across several passes and the validate-freeze-manifest work must not repeat
-(`package/src/plugin/index.ts:31`).[^plugin-index]
+(`package/src/plugin/index.ts`).[^plugin-index]
 
 ## What crosses the boundary
 
 `freeze` validates `config.name` (non-empty, else a `ConfigError`,
-`package/src/plugin/freeze.ts:14,70`), refuses a catalog declaration whose
+`package/src/plugin/freeze.ts`), refuses a catalog declaration whose
 `packages` holds that `name` (`selfCataloguedEntry`: a plugin never serves
 itself, whatever the entry's `source`, which also covers the `:peers` and
 `:exact` twins and the default catalog) and validates each declared field against its
 pnpm 12 catalog schema (`@effected/pnpm/settings`), and emits three plain-data values: `base` (field
 to frozen value), `manifest` (field to `{ strategy, enforcement, options?
-}`) and `name` (the validated string, `package/src/plugin/freeze.ts:58`).[^freeze]
+}`) and `name` (the validated string). It also returns `warnings`, which the plugin
+passes to the bundler's `this.warn` once and never writes into the
+output.[^freeze][^plugin-index]
 `catalogs` is special-cased — `freeze` runs `normalizeCatalogs` (imported at
-`package/src/plugin/freeze.ts:2` from `package/src/catalogs.ts`) to resolve
+`package/src/plugin/freeze.ts` from `package/src/catalogs.ts`) to resolve
 inline catalog declarations, including materialized `<name>:peers`
 catalogs and opted-in `<name>:exact` catalogs, before validating; a
 `normalizeCatalogs` throw (an exact-opted range naming no single version)
-surfaces as a `ConfigError` (`package/src/plugin/freeze.ts:64`).[^freeze]
+surfaces as a `ConfigError` (`package/src/plugin/freeze.ts`).[^freeze]
 Before any of that, `freeze` desugars the nested forms: `overrides:
 { rules, unused }` becomes `overrides` plus `warnUnusedOverrides`, and
 `catalog: { entries, mode, defaultSaveTarget, unused }` (or a flat `catalog`
@@ -63,10 +67,22 @@ and `catalogs.default`, a wrapper option on `catalog`, a foreign key beside
 `rules` or `entries`, or an `unused` outside its two values fails the build as
 a `ConfigError` naming both keys; `local` goes through the same desugar. See
 [kit-catalog-decides-support](../decisions/kit-catalog-decides-support.md).
+Next, `modernize` (`package/src/plugin/deprecations.ts`) moves each deprecated
+setting whose successor does the same thing under that successor, keeping its
+wrapper's `enforcement`: `auditLevel`, `auditConfig`, `updateConfig` and
+`sideEffectsCacheReadonly`. The settings catalog picks them, and successors the
+hook must return flat (`overrides`, `catalog`) are left out. One key in both
+spellings, or merging settings with different wrapper options, is a
+`ConfigError`. `deprecationWarnings` then words one warning for each deprecated
+setting that stays, judged from the config as authored, so the nested forms
+never warn. `peerDependencyRules` is never converted; its warning says how
+`:peer` overrides differ for each part used.[^deprecations]
+`patchShapeError` (`package/src/patches/shape.ts`) refuses a
+`patchedDependencies` section or per-patch object, in `local` too.
 `peerDependencyRules` is likewise special-cased:
 `resolvePeerDependencyRules` (`package/src/plugin/allowed-versions.ts`,
-imported at `package/src/plugin/freeze.ts:7`, called at
-`package/src/plugin/freeze.ts:86`) resolves an optional
+imported at `package/src/plugin/freeze.ts`, called at
+`package/src/plugin/freeze.ts`) resolves an optional
 `allowedVersionsFromCatalogs` directive against the declared catalogs into
 concrete `allowedVersions` rules and strips the directive before
 validating, baking the result into `base`.[^freeze] `overrides` takes the families' output:
@@ -74,10 +90,12 @@ validating, baking the result into `base`.[^freeze] `overrides` takes the famili
 `families` (`members` and `exclude`, exact names or globs, compiled with
 `@effected/glob`), checks every member is an exact-version npm entry in one
 family only, with family names unique across the config, and emits one
-`"<owner>><member>": "<version>"` entry per owner glob and member.
-`mergeOverrides` lays the authored `overrides` over them, dropping a
-generated selector an authored one spells canonically the same, and
-materializes the field when none was authored. The served catalogs are
+`"<owner>><member>:prod": "<version>"` entry per owner glob and member.
+`mergeOverrides` lays the authored `overrides` over them and materializes the
+field when none was authored. It drops a generated key when an authored
+untyped or `:prod` key names the same parent and target with the same ranges,
+and emits it untyped when an authored untyped key differs in a range, so
+pnpm's specificity ranking decides.[^families] The served catalogs are
 never rewritten: members are exact by rule. `freeze` refuses
 `overridesFromCatalogs` and the earlier entry keys (`range`, an entry-level
 `strategy`, `source: "registry"`), each naming its replacement, and refuses
@@ -121,3 +139,5 @@ and [standard-rolldown-plugin](../decisions/standard-rolldown-plugin.md).
 [^plugin-index]: plugin-index
 [^freeze]: freeze
 [^serialize]: serialize
+[^families]: families
+[^deprecations]: deprecations

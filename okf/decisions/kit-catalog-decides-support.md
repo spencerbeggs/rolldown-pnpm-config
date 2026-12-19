@@ -1,14 +1,14 @@
 ---
 type: Decision
 title: The kit's settings catalog decides what the plugin supports
-description: What pnpm 12 accepts, as the kit's settings catalog describes it, is what the plugin supports; a kit change that breaks the plugin's public contract ships as a major, and the nested overrides and catalog forms are desugared at build time into the shape pnpm's hook receives.
+description: What pnpm 12 and 13 accept, as the kit's settings catalog describes it, is what the plugin supports; a kit change that breaks the plugin's public contract ships as a major, nested overrides and catalog forms are desugared at build time into the shape pnpm's hook receives, and a deprecated setting is converted only when its successor does the same thing.
 status: stable
 tags:
   - architecture
   - compat
 generated:
   by: okfit/claude-code
-  at: 2026-12-01T01:54:03Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: freeze
     resource: ../../package/src/plugin/freeze.ts
@@ -19,12 +19,14 @@ sources:
   - id: owner
     resource: conversation with the repository owner
     author: human:spencer
-    last_modified: 2026-11-30T00:00:00Z
+    last_modified: 2026-12-18T00:00:00Z
+  - id: deprecations
+    resource: ../../package/src/plugin/deprecations.ts
   - id: scratch
     resource: scratch pnpm 12.24 workspace, run 2026-11-30
 x-okfit-integrity:
   generated:
-    body: efc153621e93fcec
+    body: 058790fe258f62cd
   verified:
     by: human:spencer
     at: 2026-11-30T23:59:17Z
@@ -55,6 +57,10 @@ pnpm does with them:[^scratch]
 - A workspace file that holds both `catalog` and `catalogs.default` fails
   ("The 'default' catalog was defined multiple times").
 
+The catalog also says which settings pnpm 12 deprecates, what replaces each,
+whether the successor does the same thing, and what pnpm 13 reads. Eleven
+managed settings are deprecated and unread by pnpm 13.
+
 ## Decision
 
 The kit's settings catalog decides what the plugin supports. When a kit
@@ -83,8 +89,23 @@ from the kit's `PnpmPackageMap`: the nested form exactly when `rules` or
 or `catalog` together with `catalogs.default`, fails the build naming both
 keys.
 
+The plugin supports pnpm 12 and 13.[^owner] A deprecated setting keeps working
+and warns.[^deprecations] It is stored under its successor only when the catalog
+says the successor does the same thing and a hook can return that successor in
+the form both majors read, so the hook delivers one form
+to both: `auditLevel`, `auditConfig`, `updateConfig` and
+`sideEffectsCacheReadonly`. The rest are delivered as authored to pnpm 12.
+`peerDependencyRules` is never converted, because a `:peer` override replaces
+the declared range, can change resolution, and has no equivalent of
+`ignoreMissing`. The hook always returns `overrides` flat: another plugin's
+hook receives what this one returns and merges it as a flat map.
+
 ## Alternatives considered
 
+- Refuse `peerDependencyRules`. This is a breaking change, and `ignoreMissing`
+  has nothing to move to.
+- Keep a table of deprecated settings here. It restates pnpm facts the kit
+  owns.
 - Unwrap at runtime. This puts parsing in the zero-dependency runtime for a
   shape the local config never arrives in, and leaves `catalog` dead.
 - Accept only `rules` and `entries`. This falls short of the policy: the
@@ -100,8 +121,12 @@ keys.
   apply.[^install-test]
 - The shipped payload never carries `catalog`, and `base.overrides` is
   always flat.
-- Export writes the default catalog in the spelling the consumer's file
-  already uses and merges it per package; named catalogs merge per package
+- Some settings have no effect from a hook on pnpm 13 (see
+  [pnpm 13 hook settings](../limitations/pnpm-13-hook-settings.md)).
+- Export writes managed settings in the spelling the repository's pinned pnpm
+  major reads. Otherwise it keeps the default catalog in the spelling the
+  consumer's file already uses. It merges that catalog per
+  package; named catalogs merge per package
   too, as install does, unless `local.catalogs` is a `rewrite` directive.
 
 [^freeze]: freeze
@@ -109,3 +134,4 @@ keys.
 [^install-test]: install-test
 [^owner]: owner
 [^scratch]: scratch
+[^deprecations]: deprecations

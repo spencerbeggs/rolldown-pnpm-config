@@ -1,6 +1,6 @@
 # Getting started
 
-`rolldown-pnpm-config` is a rolldown plugin whose output is a pnpm config-dependency `pnpmfile`. You author your catalogs and pnpm settings as one declarative config, run a build and get a self-contained `pnpmfile.mjs`. pnpm 11 loads that file in a consuming repo and merges your centrally-managed settings in through its `updateConfig` hook. This page walks the vanilla rolldown path end to end: author the config, wire the plugin into a build and emit the pnpmfile.
+`rolldown-pnpm-config` is a rolldown plugin whose output is a pnpm config-dependency `pnpmfile`. You author your catalogs and pnpm settings as one declarative config, run a build and get a self-contained `pnpmfile.mjs`. pnpm 12 loads that file in a consuming repo and merges your centrally-managed settings in through its `updateConfig` hook. This page walks the vanilla rolldown path end to end: author the config, wire the plugin into a build and emit the pnpmfile.
 
 ## Install
 
@@ -10,7 +10,7 @@ npm install -D rolldown-pnpm-config rolldown
 pnpm add -D rolldown-pnpm-config rolldown
 ```
 
-Requires Node.js >=24.11.0 to run the build. The emitted `pnpmfile.mjs` targets pnpm 11 in the consuming repo, which is the version that loads `.mjs` pnpmfiles.
+Requires Node.js >=24.11.0 to run the build. The emitted `pnpmfile.mjs` needs pnpm 12 in the consuming repo. See [pnpm 13](./04-pnpm-settings-coverage.md#pnpm-13) for what changes on that version.
 
 ## The three files
 

@@ -7,7 +7,7 @@ x-okfit-kind: package
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-03T19:13:05Z
+  at: 2026-12-19T03:30:00Z
 sources:
   - id: bin
     resource: ../../package/src/cli/bin.ts
@@ -23,9 +23,11 @@ sources:
     resource: ../../package/src/cli/local-merge.ts
   - id: effective
     resource: ../../package/src/cli/effective.ts
+  - id: modernize-file
+    resource: ../../package/src/cli/modernize-file.ts
 x-okfit-integrity:
   generated:
-    body: 8abd645ae4565309
+    body: 6beded957e6237e1
 ---
 
 # CLI
@@ -78,7 +80,11 @@ Interop reconciliation reads a `source: "workspace"` member's
 directives (`effectiveManaged`, `vanillaManaged`,
 `package/src/cli/effective.ts`)[^effective] → overlays onto the
 parsed `pnpm-workspace.yaml` → writes (or, under `--dry-run`, prints a
-colored diff and writes nothing). `preview [path]` is a read-only tabbed
+colored diff and writes nothing). Deprecated spellings are converted on both
+sides of the merge: `modernizeParsed` (`modernize-file.ts`) for the file,
+`modernizeLocal` (`modernize-local.ts`) for `local`. `composeFile` then writes
+the spelling the pinned pnpm major reads, which `target-major.ts` takes from
+the `package.json` beside the workspace file.[^modernize-file] `preview [path]` is a read-only tabbed
 explorer over three views (Changes, Full, Simulated) built from the same
 pipeline. For a field whose strategy is `arrayUnion` or `arrayRecordUnion`,
 `export` keeps the entries already in the file, and every managed catalog,
@@ -162,3 +168,4 @@ See [static-config-discovery](../decisions/static-config-discovery.md) and
 [^diff-build]: diff-build
 [^local-merge]: local-merge
 [^effective]: effective
+[^modernize-file]: modernize-file
