@@ -92,7 +92,7 @@ export const plugin = PnpmConfigPlugin({
 		expect(r.exitCode).toBe(0);
 		expect(r.stderr).toBe("");
 		const yaml = readFileSync(join(cwd, "pnpm-workspace.yaml"), "utf8");
-		expect(yaml).toContain("'@effected/*>@effect/vitest': 4.0.3");
+		expect(yaml).toContain("'@effected/*>@effect/vitest:prod': 4.0.3");
 		expect(yaml).toContain("'@effected/*>effect': 4.0.2"); // the authored selector wins
 		expect(yaml).not.toContain(">@effect/tsgo");
 		expect(yaml).not.toContain("families");

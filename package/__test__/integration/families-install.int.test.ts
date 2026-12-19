@@ -79,14 +79,17 @@ describe("family overrides under a real install", () => {
 		// case, with a direct 7.0.0, is the one that does.
 	}, 180_000);
 
-	it("pins only the owner's dependency edge, not a non-owner or a peer edge", async () => {
+	it("pins only the owner's dependency edge, not a non-owner or a peer range", async () => {
 		const { status, output, lock } = await install(["own", "peerer"], "7.0.0");
 		expect(status, output).toBe(0);
 		// The owner is pinned to 6.0.0 although 7.0.0 is already in the graph...
 		expect(snapshotOf(lock, "own")).toMatch(/is-number: 6\.0\.0/);
 		// ...a non-owner is not pinned: it takes 7.0.0, not the pin...
 		expect(snapshotOf(lock, "other")).toMatch(/is-number: 7\.0\.0/);
-		// The override would say 6.0.0; the peer takes the consumer's 7.0.0 instead.
+		// The peer owner is an owner too, yet the generated `:prod` selector leaves its
+		// declared range alone (an untyped one would rewrite it to the pin)...
+		expect(lock).toMatch(/peerDependencies:\s+is-number: '>=6\.0\.0'/);
+		// ...and the peer resolves to the consumer's 7.0.0, not the pin.
 		expect(snapshotOf(lock, "peerer")).toMatch(/is-number: 7\.0\.0/);
 	}, 180_000);
 

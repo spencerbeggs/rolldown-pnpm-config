@@ -18,7 +18,7 @@ export interface FamilyResolution {
 		string,
 		{ readonly catalog: string; readonly family: string; readonly version: string }
 	>;
-	/** `"<owner>><member>": "<version>"` for every owner glob and member, before authored overrides merge in. */
+	/** `"<owner>><member>:prod": "<version>"` for every owner glob and member, before authored overrides merge in. */
 	readonly overrides: Readonly<Record<string, string>>;
 }
 
@@ -96,8 +96,13 @@ function exactVersionOf(dependency: string): string | null {
  * @remarks
  * Owners are emitted as pnpm parent selectors written as authored, globs
  * included: pnpm 12.24 matches `own-*>is-number` against a parent named
- * `own-a` (measured), so no expansion is needed. The override pins regular
- * dependency edges only; pnpm never applies one to a peer edge.
+ * `own-a` (measured), so no expansion is needed. Each key carries the `:prod`
+ * suffix: an untyped `own>effect` also rewrites the owner's declared peer
+ * range (measured on pnpm 12.30.1), while `own>effect:prod` pins regular
+ * dependency edges and leaves the peer range alone. The consumer's own copy
+ * of the member still resolves for the peer. A member the owner lists under
+ * `optionalDependencies` or `devDependencies` is therefore no longer pinned:
+ * the owner accepted that trade for untouched peer ranges.
  *
  * @internal
  */
@@ -167,7 +172,7 @@ export function resolveFamilies(catalogs: Readonly<Record<string, CatalogDeclara
 				locked.push([name, version]);
 			}
 			for (const owner of family.owners ?? []) {
-				for (const [name, version] of locked) overrides[`${owner}>${name}`] = version;
+				for (const [name, version] of locked) overrides[`${owner}>${name}:prod`] = version;
 			}
 		}
 	}
@@ -184,10 +189,43 @@ function canonicalSelector(key: string): string {
 	return Result.isSuccess(parsed) ? parsed.success.format() : key;
 }
 
+/** One selector segment as `name@range`, ignoring its dependency type. */
+function segmentOf(segment: OverrideKey["path"][number]): string {
+	return `${segment.name}@${Option.getOrElse(segment.range, () => "\u0000")}`;
+}
+
+/**
+ * The parent and target of a selector, ignoring the dependency type, or
+ * `undefined` when it does not parse. Both segments' ranges count: `own>effect`
+ * and `own>effect@3` are different edges.
+ */
+function edgeOf(key: string): string | undefined {
+	const parsed = OverrideKey.parseResult(key);
+	if (Result.isFailure(parsed)) return undefined;
+	const parent = Option.match(parsed.success.parent, { onNone: () => "", onSome: segmentOf });
+	return `${parent}>${segmentOf(parsed.success.target)}`;
+}
+
+/** Whether a key is untyped or `:prod`, the two spellings that name regular dependency edges. */
+function isUntypedOrProd(key: string): boolean {
+	const parsed = OverrideKey.parseResult(key);
+	if (Result.isFailure(parsed)) return false;
+	const depType = parsed.success.target.depType;
+	return depType === undefined || depType === "prod";
+}
+
 /**
  * Merge the family-generated overrides under the authored ones. An authored
  * selector wins even when it spells a generated one differently: the
  * generated entry is dropped, so pnpm never sees one selector twice.
+ *
+ * @remarks
+ * Generated keys carry `:prod`, and pnpm ranks a `:prod` selector above an
+ * untyped one for the same edge, so a generated key would beat an authored
+ * `own>effect` that names the same parent and target. A generated key is
+ * therefore also dropped when an authored key with the same parent and target
+ * (ranges included) is untyped or `:prod`. An authored `:peer` or `:optional`
+ * key names a different edge and sits beside the generated one.
  *
  * @internal
  */
@@ -195,8 +233,14 @@ export function mergeOverrides(
 	authored: Readonly<Record<string, string>>,
 	generated: Readonly<Record<string, string>>,
 ): Record<string, string> {
-	const authoredSelectors = new Set(Object.keys(authored).map(canonicalSelector));
-	const kept = Object.entries(generated).filter(([key]) => !authoredSelectors.has(canonicalSelector(key)));
+	const authoredKeys = Object.keys(authored);
+	const authoredSelectors = new Set(authoredKeys.map(canonicalSelector));
+	const authoredEdges = new Set(authoredKeys.filter(isUntypedOrProd).map(edgeOf));
+	const kept = Object.entries(generated).filter(([key]) => {
+		if (authoredSelectors.has(canonicalSelector(key))) return false;
+		const edge = edgeOf(key);
+		return edge === undefined || !authoredEdges.has(edge);
+	});
 	return { ...Object.fromEntries(kept), ...authored };
 }
 

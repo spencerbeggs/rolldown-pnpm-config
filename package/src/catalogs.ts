@@ -101,11 +101,13 @@ export interface CatalogDeclaration {
  * be `"workspace"`: a locked entry is one `sync` never moves.
  *
  * Each owner glob emits one `overrides` entry per member,
- * `"<owner>><member>": "<version>"`. pnpm applies such an override to a
- * regular dependency edge only; it never changes what a peer edge resolves,
- * so a member an owner reaches through a peer is fixed by the consumer's own
- * `catalog:` dependency, which the exact rule already pins. No override ever
- * pins a member graph-wide.
+ * `"<owner>><member>:prod": "<version>"`. The `:prod` suffix keeps the
+ * override off the owner's declared peer range, which an untyped selector
+ * would rewrite; it pins regular dependency edges only. A member an owner
+ * reaches through a peer is fixed by the consumer's own `catalog:`
+ * dependency, which the exact rule already pins, and a member the owner
+ * lists under `optionalDependencies` or `devDependencies` is not pinned. No
+ * override ever pins a member graph-wide.
  *
  * @public
  */

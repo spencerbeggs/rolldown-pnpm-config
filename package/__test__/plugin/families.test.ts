@@ -120,7 +120,7 @@ describe("resolveFamilies", () => {
 
 	it("generates owner-scoped overrides", () => {
 		const { overrides } = resolveFamilies(effected([{ name: "effect", members: ["effect"], owners: ["@effected/*"] }]));
-		expect(overrides).toEqual({ "@effected/*>effect": "4.1.7" });
+		expect(overrides).toEqual({ "@effected/*>effect:prod": "4.1.7" });
 	});
 
 	it("generates one override per owner and member", () => {
@@ -128,10 +128,10 @@ describe("resolveFamilies", () => {
 			effected([{ name: "effect", members: ["effect", "@effect/a"], owners: ["@effected/*", "own-tool"] }]),
 		);
 		expect(overrides).toEqual({
-			"@effected/*>effect": "4.1.7",
-			"@effected/*>@effect/a": "4.1.7",
-			"own-tool>effect": "4.1.7",
-			"own-tool>@effect/a": "4.1.7",
+			"@effected/*>effect:prod": "4.1.7",
+			"@effected/*>@effect/a:prod": "4.1.7",
+			"own-tool>effect:prod": "4.1.7",
+			"own-tool>@effect/a:prod": "4.1.7",
 		});
 	});
 
@@ -151,20 +151,54 @@ describe("resolveFamilies", () => {
 describe("mergeOverrides", () => {
 	it("keeps an authored selector over a generated one", () => {
 		expect(
-			mergeOverrides({ "@effected/*>effect": "4.1.5", "tar@<1": ">=1" }, { "@effected/*>effect": "4.1.7" }),
-		).toEqual({ "@effected/*>effect": "4.1.5", "tar@<1": ">=1" });
+			mergeOverrides({ "@effected/*>effect:prod": "4.1.5", "tar@<1": ">=1" }, { "@effected/*>effect:prod": "4.1.7" }),
+		).toEqual({ "@effected/*>effect:prod": "4.1.5", "tar@<1": ">=1" });
 	});
 
 	it("keeps an authored selector that spells the generated one differently, leaving one entry", () => {
-		expect(mergeOverrides({ " @effected/*>effect ": "4.1.5" }, { "@effected/*>effect": "4.1.7" })).toEqual({
-			" @effected/*>effect ": "4.1.5",
+		expect(mergeOverrides({ " @effected/*>effect:prod ": "4.1.5" }, { "@effected/*>effect:prod": "4.1.7" })).toEqual({
+			" @effected/*>effect:prod ": "4.1.5",
 		});
 	});
 
 	it("adds the generated selectors no authored one collides with", () => {
-		expect(mergeOverrides({ "tar@<1": ">=1" }, { "own>effect": "4.1.7" })).toEqual({
-			"own>effect": "4.1.7",
+		expect(mergeOverrides({ "tar@<1": ">=1" }, { "own>effect:prod": "4.1.7" })).toEqual({
+			"own>effect:prod": "4.1.7",
 			"tar@<1": ">=1",
+		});
+	});
+
+	it("an untyped authored selector replaces the generated :prod one", () => {
+		expect(mergeOverrides({ "own>effect": "4.0.0" }, { "own>effect:prod": "4.1.7" })).toEqual({
+			"own>effect": "4.0.0",
+		});
+	});
+
+	it("an authored :peer selector sits beside the generated one", () => {
+		expect(mergeOverrides({ "own>effect:peer": "^4" }, { "own>effect:prod": "4.1.7" })).toEqual({
+			"own>effect:prod": "4.1.7",
+			"own>effect:peer": "^4",
+		});
+	});
+
+	it("an authored :optional selector sits beside the generated one", () => {
+		expect(mergeOverrides({ "own>effect:optional": "4.0.0" }, { "own>effect:prod": "4.1.7" })).toEqual({
+			"own>effect:prod": "4.1.7",
+			"own>effect:optional": "4.0.0",
+		});
+	});
+
+	it("an untyped authored selector with another range leaves the generated :prod one", () => {
+		expect(mergeOverrides({ "own>effect@3": "3.0.0" }, { "own>effect:prod": "4.1.7" })).toEqual({
+			"own>effect:prod": "4.1.7",
+			"own>effect@3": "3.0.0",
+		});
+	});
+
+	it("an untyped authored selector for another parent leaves the generated :prod one", () => {
+		expect(mergeOverrides({ "other>effect": "4.0.0" }, { "own>effect:prod": "4.1.7" })).toEqual({
+			"own>effect:prod": "4.1.7",
+			"other>effect": "4.0.0",
 		});
 	});
 });

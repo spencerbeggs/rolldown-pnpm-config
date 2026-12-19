@@ -79,7 +79,7 @@ export const plugin = PnpmConfigPlugin({
 		const catalogs = out.catalogs as Record<string, unknown>;
 		expect(catalogs.effected).toEqual({ effect: "4.1.3", "@effected/npm": "^0.34.0" });
 		expect(catalogs["effected:exact"]).toEqual({ effect: "4.1.3", "@effected/npm": "0.34.0" });
-		expect(out.overrides).toEqual({ "@effected/*>effect": "4.1.3" });
+		expect(out.overrides).toEqual({ "@effected/*>effect:prod": "4.1.3" });
 	}).pipe(provideNodeFs),
 );
 

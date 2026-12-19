@@ -117,8 +117,8 @@ describe("freeze", () => {
 				overrides: { "tar@<1": ">=1" },
 			});
 			expect(base.overrides).toEqual({
-				"@effected/*>effect": "4.1.7",
-				"@effected/*>@effect/vitest": "4.1.7",
+				"@effected/*>effect:prod": "4.1.7",
+				"@effected/*>@effect/vitest:prod": "4.1.7",
 				"tar@<1": ">=1",
 			});
 			// `families` is not a managed field: it leaves no trace in base or manifest.
@@ -138,7 +138,7 @@ describe("freeze", () => {
 					},
 				},
 			});
-			expect(base.overrides).toEqual({ "own>effect": "4.1.7" });
+			expect(base.overrides).toEqual({ "own>effect:prod": "4.1.7" });
 			expect(manifest.overrides).toEqual({ strategy: "overrides", enforcement: "warn" });
 		}),
 	);
@@ -206,7 +206,7 @@ describe("freeze", () => {
 					},
 				},
 			});
-			expect(base.overrides).toEqual({ "own>effect": "4.1.7" });
+			expect(base.overrides).toEqual({ "own>effect:prod": "4.1.7" });
 		}),
 	);
 
@@ -743,7 +743,7 @@ describe("freeze and the orphan rule", () => {
 				},
 				sync: { catalogs: [{ catalog: "default", members: { scope: "@x/*" } }] },
 			});
-			expect(hosted.base.overrides).toEqual({ "@x/*>effect": "4.1.7" });
+			expect(hosted.base.overrides).toEqual({ "@x/*>effect:prod": "4.1.7" });
 			expect(catalogsOf(hosted.base).default).toEqual({ "@x/a": "^1.0.0", effect: "4.1.7" });
 		}),
 	);
