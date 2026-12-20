@@ -6,7 +6,7 @@ resource: ../../.github/workflows/release.yml
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-11-25T19:25:41Z
+  at: 2026-12-20T06:29:18Z
 sources:
   - id: release-workflow
     resource: ../../.github/workflows/release.yml
@@ -20,7 +20,7 @@ tags:
   - release
 x-okfit-integrity:
   generated:
-    body: 32babf81a3dd8551
+    body: 3d2d08edac0a0c2a
 ---
 
 # Release and publish
@@ -45,7 +45,7 @@ A push to `main`, a pull request against `main` or
 2. Changesets accumulate in `.changeset/` per the pending-changeset
    convention; `.changeset/config.json` sets `access: "restricted"` at the
    config level, `commit: false`, and routes changelog generation through
-   `@savvy-web/changesets`' `@savvy-web/changelog` against
+   `@savvy-web/silk/changelog` against
    `spencerbeggs/rolldown-pnpm-config`.[^changeset-config]
 3. The reusable workflow, via `savvy-web/silk-release-action`, versions the
    package and publishes the `dist/prod/npm/` build output to the publish

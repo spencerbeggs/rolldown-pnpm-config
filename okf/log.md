@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-20
+
+* Updated Release and publish
+
 ## 2026-12-19
 
 * Updated A catalog declares locked families whose overrides are scoped to their owners
