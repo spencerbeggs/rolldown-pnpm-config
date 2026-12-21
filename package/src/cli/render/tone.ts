@@ -9,16 +9,7 @@ import { Doc, Token } from "@effected/cli-kit";
  * @internal
  */
 export type Tone =
-	| "added"
-	| "removed"
-	| "changed"
-	| "unchanged"
-	| "warn"
-	| "local"
-	| "unmanaged"
-	| "plain"
-	| "merge"
-	| "overwrite";
+	"added" | "removed" | "changed" | "unchanged" | "warn" | "local" | "unmanaged" | "plain" | "merge" | "overwrite";
 
 /** The single-character gutter a diff-shaped row starts with. @internal */
 export type Gutter = "+" | "~" | "-" | " " | "·" | "░" | "⚠";
