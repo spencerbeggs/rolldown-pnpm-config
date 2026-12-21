@@ -53,11 +53,7 @@ type MutualExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : fa
 //    plus publicHoistPattern.
 type AuthoredKeys = Exclude<keyof PluginConfig, "catalogs" | "local" | "name" | "sync">;
 type DerivedKeys =
-	| keyof DerivedPluginConfig
-	| "catalog"
-	| "publicHoistPattern"
-	| "peerDependencyRules"
-	| "patchedDependencies";
+	keyof DerivedPluginConfig | "catalog" | "publicHoistPattern" | "peerDependencyRules" | "patchedDependencies";
 type _AssertKeyCoverage = Expect<Mutual<AuthoredKeys, DerivedKeys>>;
 
 // 2) Value-level: for each value-checked key, authored and derived value types

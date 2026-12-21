@@ -1,5 +1,24 @@
 # rolldown-pnpm-config
 
+## 4.3.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.24.1 | 0.24.2 |
+| @effected/files | dependency | updated | 0.15.0 | 0.15.1 |
+| @effected/workspaces | dependency | updated | 0.53.5 | 0.53.6 |
+| rolldown | peerDependency | updated | ^1.3.0 | ^1.5.0 |
+
+[#426][#426]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#426]: https://github.com/spencerbeggs/rolldown-pnpm-config/pull/426
+
 ## 4.3.1
 
 ### Dependencies
