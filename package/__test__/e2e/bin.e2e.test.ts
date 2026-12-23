@@ -34,6 +34,22 @@ describe("rolldown-pnpm-config bin", () => {
 		expect(r.stderr).toContain("USAGE");
 	});
 
+	it("exits 64 on an unknown single-dash word instead of reading the letters as short flags", async () => {
+		// `-verbose` holds a `v`: before effect 4.2.2 it ran the version action and exited 0.
+		const r = await runBin(["-verbose"]);
+		expect(r.exitCode).toBe(64);
+		expect(r.stdout).toBe("");
+		expect(r.stderr).toContain("Unrecognized flag: -verbose");
+	});
+
+	it("shows a flag's default in its help, once", async () => {
+		const r = await runBin(["upgrade", "--help"]);
+		expect(r.exitCode).toBe(0);
+		const format = r.stdout.split("\n").find((line) => line.includes("--format"));
+		expect(format?.match(/default/g)).toHaveLength(1);
+		expect(format).toContain('(default: "auto")');
+	});
+
 	it("rejects the retired --json flag as unknown: JSON mode is --format json", async () => {
 		const r = await runBin(["upgrade", "--check", "--json"]);
 		expect(r.exitCode).toBe(64);
