@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-23
+
+* Updated CLI output, audience and exit codes
+
 ## 2026-12-20
 
 * Updated Release and publish
