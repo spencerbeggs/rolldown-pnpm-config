@@ -872,8 +872,12 @@ function displayPath(file: string): Effect.Effect<string, never, WorkingDirector
 	);
 }
 
-/** JSON mode writes one single-line document, so a bash gate can pipe it straight into jq. */
-const ONE_LINE = { indent: 0 } as const;
+/**
+ * JSON mode writes one single-line document, so a bash gate can pipe it straight into jq. The document carries text
+ * this CLI did not write (paths, package and catalog names, registry errors), so invisible and reordering characters
+ * come out as `\uXXXX`; a parser reads back the identical value.
+ */
+const ONE_LINE = { indent: 0, escape: "invisible" } as const;
 
 /**
  * The "sync" command. Plain mode brings the `sync` block's catalog to the next

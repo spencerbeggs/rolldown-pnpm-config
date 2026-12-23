@@ -63,6 +63,19 @@ describe("upgrade --catalog scopes every mode", () => {
 		}),
 	);
 
+	it.effect("--format json escapes invisible and reordering characters without changing the data", () =>
+		Effect.gen(function* () {
+			const name = "al\u202Epha\u200B";
+			const file = writeTmpConfig(BOTH_DRIFTED.replace("alpha:", `${JSON.stringify(name)}:`));
+			const s = yield* session;
+			yield* run(s, ["--check", "--format", "json", file]);
+			const stdout = yield* s.stdout;
+			expect(stdout).not.toMatch(/[\u202E\u200B]/);
+			expect(stdout.toLowerCase()).toContain("al\\u202epha\\u200b");
+			expect(jsonOf(stdout).drift.map((r: { catalog: string }) => r.catalog)).toEqual([name, "beta"]);
+		}),
+	);
+
 	it.effect("--check is in sync when only another catalog drifted", () =>
 		Effect.gen(function* () {
 			const file = writeTmpConfig(ONLY_BETA_DRIFTED);

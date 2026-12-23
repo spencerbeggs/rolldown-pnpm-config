@@ -7,7 +7,7 @@ resource: ../../package/src/cli/main.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-23T00:15:42Z
 sources:
   - id: main
     resource: ../../package/src/cli/main.ts
@@ -29,7 +29,7 @@ tags:
   - dx
 x-okfit-integrity:
   generated:
-    body: b121ec0501e99b88
+    body: 573e59cf4b62d2d4
 ---
 
 # CLI output, audience and exit codes
@@ -56,7 +56,9 @@ that is not a terminal gets none.
 
 - **stdout** carries the product: diffs, summaries, `--check`'s drift
   report, and under `--format json` exactly one single-line JSON document and
-  nothing else.[^upgrade]
+  nothing else. The document escapes invisible and reordering characters
+  (bidi controls, zero-width characters) as `\uXXXX`, so a parser reads back
+  the identical value.[^upgrade]
 - **stderr** carries warnings (unresolvable packages, malformed pending
   changesets, interop conflicts, stale patch entries, and the deprecated
   settings `export` finds in the plugin config), every failure report, and the help that

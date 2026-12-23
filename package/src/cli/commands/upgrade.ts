@@ -1487,8 +1487,12 @@ const formatFlag = CliFormat.flag<UpgradeFormat>(["auto", "json"], {
 		"Output format: auto (for whoever is reading) or json (one JSON document on stdout, with --check, --yes or --dry-run)",
 });
 
-/** JSON mode writes one single-line document, so a bash gate can pipe it straight into jq. */
-const ONE_LINE = { indent: 0 } as const;
+/**
+ * JSON mode writes one single-line document, so a bash gate can pipe it straight into jq. The document carries text
+ * this CLI did not write (paths, package and catalog names, registry errors), so invisible and reordering characters
+ * come out as `\uXXXX`; a parser reads back the identical value.
+ */
+const ONE_LINE = { indent: 0, escape: "invisible" } as const;
 
 /**
  * The "upgrade" command. The default path runs the interactive table;

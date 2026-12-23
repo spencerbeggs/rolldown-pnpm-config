@@ -230,6 +230,18 @@ describe("sync --check", () => {
 		}).pipe(provideNodeFs),
 	);
 
+	it.effect("--format json escapes invisible and reordering characters without changing the data", () =>
+		Effect.gen(function* () {
+			const root = scratch(configSource());
+			const missing = join(root, "mis\u202Esing\u200B.ts");
+			const { stdout } = yield* syncCli([missing, "--check", "--format", "json"]);
+			expect(stdout).not.toMatch(/[\u202E\u200B]/);
+			expect(stdout.toLowerCase()).toContain("mis\\u202esing\\u200b.ts");
+			const doc = JSON.parse(stdout) as { error: { message: string } };
+			expect(doc.error.message).toContain(missing);
+		}).pipe(provideNodeFs),
+	);
+
 	it.effect("--format json prints the check document on stdout", () =>
 		Effect.gen(function* () {
 			const root = scratch(configSource({ withB: false }));
