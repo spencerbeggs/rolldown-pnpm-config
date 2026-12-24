@@ -1,5 +1,30 @@
 # rolldown-pnpm-config
 
+## 4.3.5
+
+### Refactoring
+
+- `export` and `preview` read the first pnpm version that accepts the nested `overrides` and `catalog` forms (12.24.0) from the `@effected/pnpm` settings catalog instead of a constant kept in this package. The files they write are unchanged. [#433][#433]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.25.1 | 0.26.0 |
+| @effected/cli-kit | dependency | updated | 0.44.0 | 0.44.1 |
+| @effected/npm | dependency | updated | 0.41.3 | 0.41.4 |
+| @effected/pnpm | dependency | updated | 0.9.3 | 0.10.0 |
+| @effected/workspaces | dependency | updated | 0.53.8 | 0.53.9 |
+| @effected/yaml | dependency | updated | 0.34.2 | 0.35.0 |
+
+[#433][#433]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#433]: https://github.com/spencerbeggs/rolldown-pnpm-config/pull/433
+
 ## 4.3.4
 
 ### Dependencies
