@@ -8,7 +8,7 @@ tags:
   - compat
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T04:07:09Z
+  at: 2026-12-24T16:43:43Z
 sources:
   - id: freeze
     resource: ../../package/src/plugin/freeze.ts
@@ -26,7 +26,7 @@ sources:
     resource: scratch pnpm 12.24 workspace, run 2026-11-30
 x-okfit-integrity:
   generated:
-    body: 17ad37fcd63040e7
+    body: ed6800be55d163f1
   verified:
     by: human:spencer
     at: 2026-12-19T19:55:21Z
@@ -126,8 +126,9 @@ hook receives what this one returns and merges it as a flat map.
 - Some settings have no effect from a hook on pnpm 13 (see
   [pnpm 13 hook settings](../limitations/pnpm-13-hook-settings.md)).
 - Export writes managed settings in the spelling the repository's pinned pnpm
-  reads. The kit converts by major only, so the first version that reads the
-  nested forms, 12.24.0, is a constant in `package/src/cli/target-pnpm.ts`. Otherwise it keeps the default catalog in the spelling the
+  reads. The first version that reads the nested forms, 12.24.0, comes from
+  the kit's catalog (`objectFormSince` on `overrides` and `catalog`), read in
+  `package/src/cli/target-pnpm.ts`; the conversion itself still runs by major. Otherwise it keeps the default catalog in the spelling the
   consumer's file already uses. It merges that catalog per
   package; named catalogs merge per package
   too, as install does, unless `local.catalogs` is a `rewrite` directive.

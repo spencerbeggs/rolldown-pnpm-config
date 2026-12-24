@@ -1,9 +1,9 @@
 autoInstallPeers: true
 configDependencies:
-  "@effected/pnpm-plugin-effected": 0.32.2
+  "@effected/pnpm-plugin-effected": 0.32.3
   "@okfit/pnpm-plugin-okfit": 0.1.13
   "@savvy-web/pnpm-plugin-silk": 6.1.0
-  "@vitest-agent/pnpm-plugin-vitest-agent": 1.1.0
+  "@vitest-agent/pnpm-plugin-vitest-agent": 1.1.1
 minimumReleaseAgeExclude:
   - "@effected/pnpm-plugin-effected"
   - "@savvy-web/pnpm-plugin-silk"
@@ -12,6 +12,20 @@ minimumReleaseAgeExclude:
 nodeOptions: --import=tsx
 overrides:
   tsdown>rolldown-plugin-dts: ^0.29.0
+  "@okfit/cli>@effect/platform-node": 4.2.2
+  "@okfit/cli>effect": 4.2.2
+  "@okfit/engine>@effect/platform-node": 4.2.2
+  "@okfit/engine>effect": 4.2.2
+  "@okfit/lsp>@effect/platform-node": 4.2.2
+  "@okfit/lsp>effect": 4.2.2
+  "@okfit/mcp>@effect/platform-node": 4.2.2
+  "@okfit/mcp>effect": 4.2.2
+  "@savvy-web/cli>@effect/platform-node": 4.2.2
+  "@savvy-web/cli>effect": 4.2.2
+  "@savvy-web/mcp>@effect/platform-node": 4.2.2
+  "@savvy-web/mcp>effect": 4.2.2
+  "@savvy-web/silk>@effect/platform-node": 4.2.2
+  "@savvy-web/silk>effect": 4.2.2
 packages:
   - examples/*
   - package

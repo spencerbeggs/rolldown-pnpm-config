@@ -7,7 +7,7 @@ x-okfit-kind: package
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T04:07:09Z
+  at: 2026-12-24T16:43:43Z
 sources:
   - id: bin
     resource: ../../package/src/cli/bin.ts
@@ -27,7 +27,7 @@ sources:
     resource: ../../package/src/cli/modernize-file.ts
 x-okfit-integrity:
   generated:
-    body: 5fc0bcf13f349a0a
+    body: f84820c93ef76d45
 ---
 
 # CLI
@@ -84,7 +84,7 @@ colored diff and writes nothing). Deprecated spellings are converted on both
 sides of the merge: `modernizeParsed` (`modernize-file.ts`) for the file,
 `modernizeLocal` (`modernize-local.ts`) for `local`. `composeFile` then writes
 the spelling the pinned pnpm reads (the nested `overrides` and `catalog` forms
-only from 12.24.0, `NESTED_FORMS_SINCE`), which `target-pnpm.ts` takes from
+only from 12.24.0, the `objectFormSince` of the kit's catalog entries), which `target-pnpm.ts` takes from
 the `package.json` beside the workspace file.[^modernize-file] `preview [path]` is a read-only tabbed
 explorer over three views (Changes, Full, Simulated) built from the same
 pipeline. For a field whose strategy is `arrayUnion` or `arrayRecordUnion`,
