@@ -1,6 +1,7 @@
 import type { PnpmMajor } from "@effected/pnpm/settings";
+import { PnpmSettingsCatalog } from "@effected/pnpm/settings";
 import { SemVer } from "@effected/semver";
-import { Option, Predicate } from "effect";
+import { Option, Predicate, Result } from "effect";
 import { parseRange } from "../semver-util.js";
 
 /** The pnpm a repository pins, as far as `export` writes files differently for it. @internal */
@@ -12,13 +13,23 @@ export interface TargetPnpm {
 }
 
 /**
- * The first pnpm that reads `overrides: { rules, unused }` and `catalog: {
- * entries, unused }` in `pnpm-workspace.yaml`; an earlier one refuses the file
- * with `ERR_PNPM_INVALID_SETTING`. No pnpm 12 reads a nested named catalog.
- * Kept here because the kit converts by major only and writes the two nested
- * forms for all of pnpm 12.
+ * The first pnpm that reads both `overrides: { rules, unused }` and `catalog: {
+ * entries, unused }` in `pnpm-workspace.yaml`, from the kit's catalog
+ * (`objectFormSince`); an earlier one refuses the file with
+ * `ERR_PNPM_INVALID_SETTING`. No pnpm 12 reads a nested named catalog.
+ * `undefined` when the kit establishes no first version for one of them, and
+ * then the two settings stay flat.
  */
-const NESTED_FORMS_SINCE = SemVer.of(12, 24, 0);
+const NESTED_FORMS_SINCE: SemVer | undefined = Option.getOrUndefined(
+	Option.flatMap(
+		Option.all(
+			[PnpmSettingsCatalog.entries.overrides, PnpmSettingsCatalog.entries.catalog].map((entry) =>
+				Option.flatMap(entry.objectFormSince, (version) => Result.getSuccess(SemVer.parseResult(version))),
+			),
+		),
+		SemVer.max,
+	),
+);
 
 /** The lowest version `range` allows, or `undefined` when it sets no minimum or is not a range. */
 function minimumOf(range: string): SemVer | undefined {
@@ -61,6 +72,6 @@ export function targetPnpm(rootManifest: unknown): TargetPnpm {
 	const lowest = lowestPnpm(rootManifest);
 	return {
 		major: lowest !== undefined && lowest.major >= 13 ? 13 : 12,
-		nestedForms: lowest?.gte(NESTED_FORMS_SINCE) ?? false,
+		nestedForms: NESTED_FORMS_SINCE !== undefined && (lowest?.gte(NESTED_FORMS_SINCE) ?? false),
 	};
 }

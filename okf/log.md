@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-24
+
+* Updated CLI
+* Updated The kit's settings catalog decides what the plugin supports
+
 ## 2026-12-23
 
 * Updated CLI output, audience and exit codes
