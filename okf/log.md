@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-27
+
+* Updated Build the package
+
 ## 2026-12-24
 
 * Updated CLI
