@@ -1,9 +1,9 @@
 autoInstallPeers: true
 configDependencies:
-  "@effected/pnpm-plugin-effected": 0.32.3
+  "@effected/pnpm-plugin-effected": 0.33.0
   "@okfit/pnpm-plugin-okfit": 0.1.13
-  "@savvy-web/pnpm-plugin-silk": 6.1.0
-  "@vitest-agent/pnpm-plugin-vitest-agent": 1.1.1
+  "@savvy-web/pnpm-plugin-silk": 6.2.0
+  "@vitest-agent/pnpm-plugin-vitest-agent": 1.1.2
 minimumReleaseAgeExclude:
   - "@effected/pnpm-plugin-effected"
   - "@savvy-web/pnpm-plugin-silk"
@@ -20,12 +20,6 @@ overrides:
   "@okfit/lsp>effect": 4.2.2
   "@okfit/mcp>@effect/platform-node": 4.2.2
   "@okfit/mcp>effect": 4.2.2
-  "@savvy-web/cli>@effect/platform-node": 4.2.2
-  "@savvy-web/cli>effect": 4.2.2
-  "@savvy-web/mcp>@effect/platform-node": 4.2.2
-  "@savvy-web/mcp>effect": 4.2.2
-  "@savvy-web/silk>@effect/platform-node": 4.2.2
-  "@savvy-web/silk>effect": 4.2.2
 packages:
   - examples/*
   - package

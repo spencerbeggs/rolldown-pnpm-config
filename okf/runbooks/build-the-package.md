@@ -6,7 +6,7 @@ resource: ../../package/effected.toml
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T03:41:48Z
+  at: 2026-12-27T06:19:50Z
 sources:
   - id: effected-toml
     resource: ../../package/effected.toml
@@ -23,7 +23,7 @@ tags:
   - architecture
 x-okfit-integrity:
   generated:
-    body: 8c5e42b330e27cae
+    body: 457bd10eb703aecd
 ---
 
 # Build the package
@@ -72,6 +72,10 @@ source `package/package.json`:
   files instead of `src/*.ts`.
 - `devDependencies`, `scripts`, `publishConfig`, `devEngines` and
   `packageManager` are stripped.[^manifest-transform]
+- `version` gains a `+next.<next>` suffix in a build outside CI while a
+  pending changeset bumps the package (`4.3.5+next.4.3.6`). A CI build writes
+  the plain version, so compare a local build's version as SemVer, never as
+  text.
 
 This is the default manifest transform of the bundler behind
 `effected package build`; this repository supplies no `transform()` of its
