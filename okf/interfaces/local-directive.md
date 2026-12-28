@@ -7,7 +7,7 @@ resource: ../../package/src/define-plugin.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-28T20:51:02Z
+  at: 2026-12-28T20:59:43Z
 sources:
   - id: define-plugin-ts
     resource: ../../package/src/define-plugin.ts
@@ -19,7 +19,7 @@ sources:
     resource: ../../package/src/cli/modernize-local.ts
 x-okfit-integrity:
   generated:
-    body: eb8b5230e200eed1
+    body: 737feefe41bb28d5
 ---
 
 # LocalDirective
@@ -113,8 +113,9 @@ Further steps follow:
   value whose `packages` is a map is written as the plain catalog, with the
   `:peers` and `:exact` catalogs the build would serve. `families` there is a
   type error and fails the export, as does any key a served catalog refuses.
-  A map-valued `packages` key that an earlier export wrote into the file's
-  catalog is dropped when the catalog is exported again. `upgrade` never reads
+  A declaration that an earlier export wrote into the file's catalog
+  (`packages`, `exact`, `families`) is dropped when the catalog is exported
+  again. `upgrade` never reads
   `local`.[^effective-ts][^define-plugin-ts]
 - **Generated family overrides give way.** A `union` value and a preserved
   entry replace a family's generated key for the same edge, whether or not they
