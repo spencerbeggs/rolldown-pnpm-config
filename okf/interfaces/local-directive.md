@@ -7,17 +7,19 @@ resource: ../../package/src/define-plugin.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T04:07:09Z
+  at: 2026-12-28T20:39:41Z
 sources:
   - id: define-plugin-ts
     resource: ../../package/src/define-plugin.ts
   - id: local-merge-ts
     resource: ../../package/src/cli/local-merge.ts
+  - id: effective-ts
+    resource: ../../package/src/cli/effective.ts
   - id: modernize-local-ts
     resource: ../../package/src/cli/modernize-local.ts
 x-okfit-integrity:
   generated:
-    body: 5919d669cc0f4df9
+    body: 16cd31a7c3d48d75
 ---
 
 # LocalDirective
@@ -102,6 +104,16 @@ Further steps follow:
   `DEFAULT_PRESERVE = ["file", "link", "workspace", "portal"]` when
   absent. When neither the plugin nor the directive gives `overrides` a value,
   the file's own map is left whole.[^local-merge-ts]
+- **Unmanaged `overrides` start from the file.** With no managed `overrides`,
+  `union`, `merge` and `difference` act on the file's own map, so entries the
+  directive does not name are kept. A `difference` there removes a named
+  protocol entry too; `preserve` does not copy it back. A bare value or
+  `{ value }` replaces the map, `preserve` still applying.[^local-merge-ts]
+- **`local.catalogs` takes a plain map or a declaration** (`LocalCatalog`). A
+  value whose `packages` is a map is written as the plain catalog, with the
+  `:peers` and `:exact` catalogs the build would serve. `families` there is a
+  type error and fails the export. `upgrade` never reads
+  `local`.[^effective-ts][^define-plugin-ts]
 - **Generated family overrides give way.** A `union` value and a preserved
   entry replace a family's generated key for the same edge, whether or not they
   carry `:prod`; a `difference` that names the edge removes it.[^local-merge-ts]
@@ -130,4 +142,5 @@ that set; it is instead treated as a bare value.[^local-merge-ts]
 
 [^define-plugin-ts]: define-plugin-ts
 [^local-merge-ts]: local-merge-ts
+[^effective-ts]: effective-ts
 [^modernize-local-ts]: modernize-local-ts

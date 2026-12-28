@@ -979,3 +979,52 @@ describe("runExport keeps the file's comments when a setting moves", () => {
 		}).pipe(provideNodeFs),
 	);
 });
+
+// #422: with nothing managed, a local.overrides directive acts on the file's own map.
+describe("runExport local.overrides with no managed overrides", () => {
+	const CATALOGS = 'catalogs: { x: { packages: { c: "1" } } },';
+	const FILE = "overrides:\n  a: 1.0.0\n  b: 2.0.0\n";
+	const LINKED = `${FILE}  c: file:../c\n`;
+	const UNION = '{ strategy: "union", value: { d: "4.0.0" } }';
+	const DIFFERENCE = '{ strategy: "difference", value: ["a"] }';
+	const own = { a: "1.0.0", b: "2.0.0" };
+	const link = { c: "file:../c" };
+
+	it.effect.each([
+		{ name: "union", local: UNION, file: FILE, expected: { ...own, d: "4.0.0" } },
+		{ name: "union beside a link", local: UNION, file: LINKED, expected: { ...own, ...link, d: "4.0.0" } },
+		{ name: "merge", local: UNION.replace("union", "merge"), file: FILE, expected: { ...own, d: "4.0.0" } },
+		{ name: "difference beside a link", local: DIFFERENCE, file: LINKED, expected: { b: "2.0.0", ...link } },
+		{ name: "difference", local: DIFFERENCE, file: FILE, expected: { b: "2.0.0" } },
+		{
+			name: "difference by map",
+			local: DIFFERENCE.replace('["a"]', '{ a: "" }'),
+			file: FILE,
+			expected: { b: "2.0.0" },
+		},
+		{ name: "difference naming a link", local: DIFFERENCE.replace('"a"', '"c"'), file: LINKED, expected: own },
+		{ name: "a plain value replaces the map", local: '{ d: "4.0.0" }', file: FILE, expected: { d: "4.0.0" } },
+	])("$name", ({ local, file, expected }) =>
+		Effect.gen(function* () {
+			const t = exportFixture(`${CATALOGS} local: { overrides: ${local} }`, file);
+			expect((yield* t.export()).overrides).toEqual(expected);
+			const once = t.text();
+			yield* t.export();
+			expect(t.text()).toBe(once);
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("removes the last entry when a difference names it", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(`${CATALOGS} local: { overrides: ${DIFFERENCE} }`, "overrides:\n  a: 1.0.0\n");
+			expect((yield* t.export()).overrides ?? {}).toEqual({});
+		}).pipe(provideNodeFs),
+	);
+
+	it.effect("writes no overrides when a difference finds none in the file", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(`${CATALOGS} local: { overrides: ${DIFFERENCE} }`, "packages: []\n");
+			expect("overrides" in (yield* t.export())).toBe(false);
+		}).pipe(provideNodeFs),
+	);
+});

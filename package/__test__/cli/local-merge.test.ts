@@ -45,6 +45,16 @@ describe("applyLocalDirective", () => {
 		expect(out).toEqual({ a: "1" });
 	});
 
+	it("differences managed overrides by a list of names", () => {
+		const directive = { strategy: "difference", value: ["b"] };
+		expect(applyLocalDirective({ a: "1", b: "1" }, directive, { f: "9" }, "overrides")).toEqual({ a: "1" });
+		const generated = ["o>m:prod"];
+		const named = { strategy: "difference", value: ["o>m"] };
+		expect(applyLocalDirective({ a: "1", "o>m:prod": "1" }, named, undefined, "overrides", generated)).toEqual({
+			a: "1",
+		});
+	});
+
 	it("unions and differences array values", () => {
 		expect(
 			applyLocalDirective(["a", "b"], { strategy: "union", value: ["b", "c"] }, undefined, "publicHoistPattern"),

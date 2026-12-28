@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 import type { Document } from "@effected/cli-kit";
-import { CliDoc, CliInteractive, Fmt } from "@effected/cli-kit";
+import { CliDoc, CliInteractive, CliMessage, Fmt } from "@effected/cli-kit";
 import { CliUi } from "@effected/cli-kit/ui";
 import { Data, Effect, Option } from "effect";
 import { Argument, Command } from "effect/cli";
@@ -25,7 +25,8 @@ export class PreviewError extends Data.TaggedError("PreviewError")<{ readonly me
 }
 
 /**
- * Build the three preview views from a config + workspace file. Pure of any
+ * Build the three preview views from a config + workspace file, with the
+ * deprecation warnings `freeze` returns for the config. Pure of any
  * terminal interaction; the command wraps this with interactive/non-interactive output.
  *
  * @internal
@@ -36,14 +37,14 @@ export function runPreviewViews(opts: { configFile: string; workspacePath: strin
 			opts,
 			(message) => new PreviewError({ message }),
 		);
-		const { base, manifest } = yield* freeze(config as unknown as Parameters<typeof freeze>[0]).pipe(
+		const { base, manifest, warnings } = yield* freeze(config as unknown as Parameters<typeof freeze>[0]).pipe(
 			Effect.mapError((e) => new PreviewError({ message: e.message })),
 		);
 		const managed: Record<string, unknown> = {};
 		for (const [k, v] of Object.entries(base)) if (WORKSPACE_FIELDS.has(k)) managed[k] = v;
 		// The desugar of `local` and the file throws on a second-form conflict
 		// (e.g. `catalog` beside `catalogs.default`); report it, never a defect.
-		return yield* Effect.try({
+		const views = yield* Effect.try({
 			try: () =>
 				buildPreviewViews({
 					managed,
@@ -55,6 +56,7 @@ export function runPreviewViews(opts: { configFile: string; workspacePath: strin
 				}),
 			catch: (e) => new PreviewError({ message: Fmt.errorText(e) }),
 		});
+		return { ...views, warnings };
 	});
 }
 
@@ -67,7 +69,8 @@ const pathArg = Argument.File("path").pipe(
  * The "preview" command: an interactive tabbed explorer of the export diff
  * (Changes / Full / Simulated). When the run cannot prompt — a pipe, CI, an
  * agent — it prints the Changes view instead. The explorer is read-only, so
- * closing it any way (q, Enter, Esc, Ctrl-C) is a normal exit.
+ * closing it any way (q, Enter, Esc, Ctrl-C) is a normal exit. Either way the
+ * config's deprecation warnings follow on stderr, as `export` prints them.
  *
  * @internal
  */
@@ -80,7 +83,10 @@ export const previewCommand = Command.make("preview", { path: pathArg }, ({ path
 			configFile: picked.file,
 			workspacePath: yield* resolveWorkspacePath(Option.getOrUndefined(path)),
 		});
-		if (!(yield* CliInteractive)) return yield* printView(views.changes, { legend: legend() });
-		yield* CliUi.run(previewScreen(views)).pipe(Effect.catchTag("Cancelled", () => Effect.void));
+		if (yield* CliInteractive) {
+			yield* CliUi.run(previewScreen(views)).pipe(Effect.catchTag("Cancelled", () => Effect.void));
+		} else yield* printView(views.changes, { legend: legend() });
+		// After the explorer closes, so its screen does not cover them.
+		for (const warning of views.warnings) yield* CliMessage.warning(warning);
 	}),
 ).pipe(Command.withDescription("Interactively preview how pnpm-workspace.yaml would change"));

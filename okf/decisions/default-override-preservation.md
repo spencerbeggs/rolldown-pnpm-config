@@ -5,7 +5,7 @@ description: "Every export run preserves file:/link:/workspace:/portal: override
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:30:00Z
+  at: 2026-12-28T20:39:07Z
 sources:
   - id: effective-ts
     resource: ../../package/src/cli/effective.ts
@@ -20,13 +20,18 @@ verified:
     at: 2026-11-25T19:21:37Z
   - by: human:spencer
     at: 2026-12-19T19:55:20Z
+  - by: human:spencer
+    at: 2026-12-28T20:39:07Z
 x-okfit-integrity:
   generated:
-    body: affe10cd12eb760b
+    body: 9e996fe9c3a29e71
   verified:
     by: human:spencer
-    at: 2026-12-19T19:55:20Z
-    content: d03d5f9d45131415
+    at: 2026-12-28T20:39:07Z
+    content: ccc0d138bb96892e
+    resources:
+      '../../package/src/cli/effective.ts': ec4c6dab5dc6c5cf
+      '../../package/src/cli/local-merge.ts': 34dda20cce37e4e8
 ---
 
 # Default override preservation
@@ -53,7 +58,10 @@ always runs for that field.[^effective-ts]
 When neither the plugin nor `local` gives `overrides` a value, the file's own
 map is left whole, whatever its entries. A `local.overrides` that only sets
 `preserve` counts as giving no value. Family-generated overrides count as
-managed.
+managed. With nothing managed, a `union`, `merge` or `difference` in
+`local.overrides` acts on the file's own map for the same reason: the
+directive names what to change, and dropping the rest could lose a security
+pin. A plain value still replaces the map.
 
 When the plugin manages `overrides`, its map replaces the file's, and
 `applyLocalDirective` (`package/src/cli/local-merge.ts`) applies the preserve
