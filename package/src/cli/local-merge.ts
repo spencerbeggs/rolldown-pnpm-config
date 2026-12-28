@@ -56,6 +56,10 @@ const MAP_EXPORT_STRATEGIES: ReadonlyMap<string, Strategy> = new Map(
  */
 export const MAP_EXPORT_FIELDS: ReadonlySet<string> = new Set(MAP_EXPORT_STRATEGIES.keys());
 
+/** The key names a `difference` value lists: an array of names, or a map's keys. */
+const namesOf = (value: unknown): string[] =>
+	Array.isArray(value) ? value.map(String) : isMapping(value) ? Object.keys(value) : [];
+
 /**
  * `map` without the keys `names` lists: an array of key names, or a map whose
  * keys are removed. A non-map input (nothing managed, nothing in the file)
@@ -64,13 +68,16 @@ export const MAP_EXPORT_FIELDS: ReadonlySet<string> = new Set(MAP_EXPORT_STRATEG
 function withoutKeys(map: unknown, names: unknown): Record<string, unknown> | undefined {
 	if (!isMapping(map)) return undefined;
 	const out: Record<string, unknown> = { ...map };
-	const keys = Array.isArray(names) ? names.map(String) : isMapping(names) ? Object.keys(names) : [];
-	for (const k of keys) delete out[k];
+	for (const k of namesOf(names)) delete out[k];
 	return out;
 }
 
-/** Union/difference two records or two arrays; managed is the left operand. */
+/**
+ * Union/difference two records or two arrays; managed is the left operand. A
+ * difference on a record takes the keys to remove as a list or as a map.
+ */
 function combine(managed: unknown, value: unknown, strategy: "union" | "difference"): unknown {
+	if (strategy === "difference" && isMapping(managed)) return withoutKeys(managed, value);
 	if (Array.isArray(managed) || Array.isArray(value)) {
 		const m = Array.isArray(managed) ? managed : [];
 		const v = Array.isArray(value) ? value : [];
@@ -79,10 +86,7 @@ function combine(managed: unknown, value: unknown, strategy: "union" | "differen
 	}
 	const m = Predicate.isObject(managed) ? managed : {};
 	const v = Predicate.isObject(value) ? value : {};
-	if (strategy === "union") return { ...m, ...v };
-	const out: Record<string, unknown> = { ...m };
-	for (const k of Object.keys(v)) delete out[k];
-	return out;
+	return strategy === "union" ? { ...m, ...v } : {};
 }
 
 /** Union the file's value into `value`; records of string arrays union per key, as the runtime does. */
@@ -115,8 +119,8 @@ function yieldOverrides(
 ): unknown {
 	if (!isMapping(managed)) return managed;
 	let out = managed;
-	if (strategy === "difference" && isMapping(value)) {
-		for (const key of Object.keys(value)) {
+	if (strategy === "difference") {
+		for (const key of namesOf(value)) {
 			const yielded = yieldGenerated(out, { [key]: "" }, generated);
 			if (yielded.replaced.length > 0) out = yielded.managed;
 		}
@@ -131,6 +135,8 @@ function yieldOverrides(
  * existing-file value. For `overrides`, file-protocol entries are preserved
  * from `parsed` (default list unless the directive sets `preserve`), and the
  * `generated` keys give way to a `local` or preserved key for the same edge.
+ * With no managed `overrides`, a `union`, `merge` or `difference` acts on the
+ * file's own map, so the entries the directive does not name are kept.
  *
  * @internal
  */
@@ -150,10 +156,20 @@ export function applyLocalDirective(
 		: { value: raw };
 
 	const strat = directive.strategy === "merge" ? "union" : directive.strategy;
-	const preserved =
-		field === "overrides" ? preservedOverrides(parsed, directive.preserve ?? DEFAULT_PRESERVE) : undefined;
-	const managed =
-		preserved === undefined
+	// Nothing managed: the file's map is what the directive adds to or removes from.
+	const onFile =
+		field === "overrides" &&
+		managedInput === undefined &&
+		strat !== undefined &&
+		strat !== "rewrite" &&
+		directive.value !== undefined &&
+		isMapping(parsed);
+	// A difference on the file's own map may name a protocol entry, so none is copied back.
+	const protocols = onFile && strat === "difference" ? [] : (directive.preserve ?? DEFAULT_PRESERVE);
+	const preserved = field === "overrides" ? preservedOverrides(parsed, protocols) : undefined;
+	const managed = onFile
+		? parsed
+		: preserved === undefined
 			? managedInput
 			: yieldOverrides(managedInput, directive.value, strat === "rewrite" ? undefined : strat, preserved, generated);
 

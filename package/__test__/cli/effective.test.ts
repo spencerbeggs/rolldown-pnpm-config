@@ -347,3 +347,49 @@ describe("effectiveManaged over family-generated overrides", () => {
 		});
 	});
 });
+
+// #440: a declaration in local.catalogs is written as the plain map pnpm reads.
+describe("effectiveManaged local.catalogs declarations", () => {
+	const run = (catalogs: unknown) =>
+		effectiveManaged({ catalogs: { silk: { a: "^1" } } }, { catalogs }, {}, {}, undefined).catalogs;
+
+	it("desugars a declaration, bare or in a directive", () => {
+		const value = { "acme:local": { packages: { esbuild: "^0.28.2" } } };
+		expect(run(value)).toEqual({ "acme:local": { esbuild: "^0.28.2" } });
+		expect(run({ strategy: "union", value })).toEqual({ silk: { a: "^1" }, "acme:local": { esbuild: "^0.28.2" } });
+	});
+
+	it("emits the peers and exact catalogs a served declaration would", () => {
+		const packages = { x: { dependency: "^1.2.3", peer: "^1.0.0" } };
+		expect(run({ mine: { packages, exact: true } })).toEqual({
+			mine: { x: "^1.2.3" },
+			"mine:peers": { x: "^1.0.0" },
+			"mine:exact": { x: "1.2.3" },
+		});
+	});
+
+	it("keeps a plain map, one with a package named packages included", () => {
+		expect(run({ mine: { packages: "^1.0.0", b: "^2" } })).toEqual({ mine: { packages: "^1.0.0", b: "^2" } });
+	});
+
+	it("desugars a declaration of the default catalog", () => {
+		expect(run({ default: { packages: { b: "^2" } } })).toEqual({ default: { b: "^2" } });
+	});
+
+	it("refuses families, whose overrides local cannot generate", () => {
+		const families = [{ name: "f", members: ["b"] }];
+		expect(() => run({ mine: { packages: { b: "2.0.0" }, families } })).toThrow(/^local: catalogs\.mine.*families/);
+	});
+
+	it("refuses the entry and declaration keys a served catalog refuses", () => {
+		expect(() => run({ mine: { packages: { x: { range: "^1" } } } })).toThrow(
+			/^local: catalogs: "x" in catalog "mine"/,
+		);
+		expect(() => run({ mine: { packages: { x: "^1.0.0" }, exat: true } })).toThrow(/^local: catalogs: .*"mine".*exat/);
+	});
+
+	it("removes catalogs a difference names, by list or by map", () => {
+		expect(run({ strategy: "difference", value: ["silk"] })).toEqual({});
+		expect(run({ strategy: "difference", value: { silk: {} } })).toEqual({});
+	});
+});

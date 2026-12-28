@@ -224,7 +224,8 @@ never written, and any other key that is not a setting is ignored.
 | Key | Meaning |
 | --- | --- |
 | `local.localPatchesDir` | Root searched for distributed patches. Default `public/patches/` beside the build file. The local-only `patches/` folder detection is independent |
-| `local.catalogs` | Replaces the managed `catalogs` map before it is overlaid on the file; the overlay then replaces each catalog it names and keeps the file's other catalogs |
+| `local.catalogs` | Replaces the managed `catalogs` map, or merges into it with a directive, before it is laid over the file. Each catalog is a plain `{ pkg: range }` map or a `{ packages }` declaration without `families`. `upgrade` never moves its versions |
+| `local.overrides` | With no managed `overrides`, a `union`, `merge` or `difference` acts on the file's own map; a bare value replaces it |
 | `local.<setting>` | A managed setting's override; see "Value forms" |
 
 ## Value forms

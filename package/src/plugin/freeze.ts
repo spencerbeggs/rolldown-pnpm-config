@@ -101,8 +101,10 @@ const PLUGIN_KEYS: ReadonlySet<string> = new Set(["name", "catalogs", "local", "
  * message naming what to write instead, or `undefined` when every entry is in
  * the current shape. An entry carrying `range` beside `dependency` is refused
  * too: reading `dependency` alone would ship the half-migrated entry silently.
+ *
+ * @internal
  */
-function removedEntryKey(catalogs: Record<string, CatalogDeclaration>): string | undefined {
+export function removedEntryKey(catalogs: Record<string, CatalogDeclaration>): string | undefined {
 	// A malformed `catalogs` fails later, as `Invalid catalogs`.
 	if (typeof catalogs !== "object" || catalogs === null) return undefined;
 	for (const [catalog, decl] of Object.entries(catalogs)) {
@@ -150,8 +152,10 @@ function unknownKeyIn(value: object, known: readonly string[], at: string): stri
  * so a key an earlier release read keeps its own message. A key the build
  * ignored would ship an entry the author did not write: `soruce: "workspace"`
  * would serve an npm entry, and a peer's `stratgy` a hand-set value.
+ *
+ * @internal
  */
-function unknownCatalogKey(catalogs: Record<string, CatalogDeclaration>): string | undefined {
+export function unknownCatalogKey(catalogs: Record<string, CatalogDeclaration>): string | undefined {
 	if (!Predicate.isObject(catalogs)) return undefined;
 	for (const [catalog, decl] of Object.entries(catalogs)) {
 		// Non-declaration siblings are normalizeCatalogs' to ignore.

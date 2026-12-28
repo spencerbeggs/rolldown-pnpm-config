@@ -7,7 +7,7 @@ resource: ../../package/src/cli/main.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T00:15:42Z
+  at: 2026-12-28T20:39:41Z
 sources:
   - id: main
     resource: ../../package/src/cli/main.ts
@@ -29,7 +29,7 @@ tags:
   - dx
 x-okfit-integrity:
   generated:
-    body: 573e59cf4b62d2d4
+    body: 830a1f77cbe89f88
 ---
 
 # CLI output, audience and exit codes
@@ -61,7 +61,7 @@ that is not a terminal gets none.
   the identical value.[^upgrade]
 - **stderr** carries warnings (unresolvable packages, malformed pending
   changesets, interop conflicts, stale patch entries, and the deprecated
-  settings `export` finds in the plugin config), every failure report, and the help that
+  settings `export` and `preview` find in the plugin config), every failure report, and the help that
   accompanies a usage error.[^bin-e2e] A failure that wraps a foreign
   error (a YAML parse, a spawn, a schema decode) quotes that error's
   message, never its class name (`Fmt.errorText`, or `Fmt.describe` for a
