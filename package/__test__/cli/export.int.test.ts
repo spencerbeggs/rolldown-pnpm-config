@@ -1034,9 +1034,9 @@ it.effect.each(["mine", "default"])("repairs a %s catalog an earlier export wrot
 	Effect.gen(function* () {
 		const t = exportFixture(
 			`catalogs: { x: { packages: { c: "1" } } }, local: { catalogs: { strategy: "union", value: { ${name}: { packages: { esbuild: "^0.28.2" } } } } }`,
-			`catalogs:\n  ${name}:\n    packages:\n      esbuild: ^0.28.2\n    exact: true\n    families:\n      - name: f\n        members: [esbuild]\n    own: ^1.0.0\n`,
+			`catalogs:\n  ${name}:\n    packages:\n      esbuild: ^0.28.2\n    exact: true\n    families:\n      - name: f\n        members: [esbuild]\n    own: ^1.0.0\n    typescript: 5\n`,
 		);
 		const catalogs = (yield* t.export()).catalogs as Record<string, unknown>;
-		expect(catalogs[name]).toEqual({ esbuild: "^0.28.2", own: "^1.0.0" });
+		expect(catalogs[name]).toEqual({ esbuild: "^0.28.2", own: "^1.0.0", typescript: 5 });
 	}).pipe(provideNodeFs),
 );

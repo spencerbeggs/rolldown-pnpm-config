@@ -68,14 +68,16 @@ function flattenLocalCatalogs(catalogs: unknown): unknown {
  * The file's catalogs with only the package entries of one whose `packages`
  * holds a map. Exports up to 4.3.7 wrote a `local.catalogs` declaration through
  * whole (`packages`, `exact`, `families`), which pnpm refuses to load; a
- * package's value is always a string, so nothing valid is dropped.
+ * package's value is a string, or a number for an unquoted `5`, so no package
+ * is dropped.
  */
 function withoutWrittenDeclarations(catalogs: unknown): Record<string, unknown> {
 	if (!isMapping(catalogs)) return {};
 	return Object.fromEntries(
 		Object.entries(catalogs).map(([name, catalog]) => {
 			if (!isMapping(catalog) || !isMapping(catalog.packages)) return [name, catalog];
-			return [name, Object.fromEntries(Object.entries(catalog).filter(([, range]) => typeof range === "string"))];
+			const isRange = (value: unknown) => typeof value === "string" || typeof value === "number";
+			return [name, Object.fromEntries(Object.entries(catalog).filter(([, value]) => isRange(value)))];
 		}),
 	);
 }
