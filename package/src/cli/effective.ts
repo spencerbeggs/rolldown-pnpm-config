@@ -1,6 +1,7 @@
 import type { CatalogDeclaration } from "../catalogs.js";
 import { normalizeCatalogs } from "../catalogs.js";
 import { isMapping } from "../is-mapping.js";
+import { removedEntryKey, unknownCatalogKey } from "../plugin/freeze.js";
 import { desugarSecondForms } from "../plugin/second-forms.js";
 import { WORKSPACE_FIELDS } from "../registry.js";
 import { excludeByRepo } from "../runtime/ctx.js";
@@ -41,7 +42,8 @@ function namesDefault(value: unknown): boolean {
  * (a `difference`) passes through.
  *
  * @throws `Error` when a declaration sets `families`, whose overrides only the
- * build generates, or when an `exact` value cannot be derived.
+ * build generates, when it holds a key a served catalog refuses, or when an
+ * `exact` value cannot be derived.
  */
 function flattenLocalCatalogs(catalogs: unknown): unknown {
 	if (!isMapping(catalogs)) return catalogs;
@@ -54,9 +56,28 @@ function flattenLocalCatalogs(catalogs: unknown): unknown {
 		if (catalog.families !== undefined) {
 			throw new Error(`local: catalogs.${name} takes no families; declare them under the config's own catalogs.`);
 		}
-		Object.assign(out, normalizeCatalogs({ [name]: catalog as unknown as CatalogDeclaration }));
+		const declaration = { [name]: catalog as unknown as CatalogDeclaration };
+		const refused = removedEntryKey(declaration) ?? unknownCatalogKey(declaration);
+		if (refused !== undefined) throw new Error(`local: ${refused}`);
+		Object.assign(out, normalizeCatalogs(declaration));
 	}
 	return out;
+}
+
+/**
+ * The file's catalogs without a `packages` key that holds a map. Exports up to
+ * 4.3.7 wrote a `local.catalogs` declaration through as one, which pnpm refuses
+ * to load; a package's value is never a map, so nothing valid is dropped.
+ */
+function withoutWrittenDeclarations(catalogs: unknown): Record<string, unknown> {
+	if (!isMapping(catalogs)) return {};
+	return Object.fromEntries(
+		Object.entries(catalogs).map(([name, catalog]) => {
+			if (!isMapping(catalog) || !isMapping(catalog.packages)) return [name, catalog];
+			const { packages: _, ...entries } = catalog;
+			return [name, entries];
+		}),
+	);
 }
 
 /**
@@ -166,7 +187,7 @@ function defaultCatalogOf(managed: unknown, directive: Directive | undefined, fi
  * @throws `Error` when `local` sets a nested sub-key beside its twin setting,
  * when `local` sets a deprecated setting and its successor to the same key,
  * when `local` or the file sets `catalog` beside `catalogs.default`, when a
- * `local.catalogs` declaration sets `families`, or when
+ * `local.catalogs` declaration sets `families` or an unknown key, or when
  * pnpm would refuse a section option.
  *
  * @internal
@@ -199,7 +220,7 @@ export function effectiveManaged(
 
 	// The default catalog: `local.catalog`, then the file's own entries kept under it.
 	const catalogs = isMapping(out.catalogs) ? out.catalogs : {};
-	const fileCatalogs = isMapping(flatParsed.catalogs) ? flatParsed.catalogs : {};
+	const fileCatalogs = withoutWrittenDeclarations(flatParsed.catalogs);
 	if (catalogs.default !== undefined || defaultCatalog !== undefined) {
 		const next = defaultCatalogOf(catalogs.default, defaultCatalog, fileCatalogs.default);
 		if (next !== undefined) {

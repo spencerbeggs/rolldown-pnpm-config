@@ -1028,3 +1028,15 @@ describe("runExport local.overrides with no managed overrides", () => {
 		}).pipe(provideNodeFs),
 	);
 });
+
+// #440: an earlier export wrote a declaration through, leaving `packages` as a map.
+it.effect.each(["mine", "default"])("repairs a %s catalog an earlier export wrote as a declaration", (name) =>
+	Effect.gen(function* () {
+		const t = exportFixture(
+			`catalogs: { x: { packages: { c: "1" } } }, local: { catalogs: { strategy: "union", value: { ${name}: { packages: { esbuild: "^0.28.2" } } } } }`,
+			`catalogs:\n  ${name}:\n    packages:\n      esbuild: ^0.28.2\n    own: ^1.0.0\n`,
+		);
+		const catalogs = (yield* t.export()).catalogs as Record<string, unknown>;
+		expect(catalogs[name]).toEqual({ esbuild: "^0.28.2", own: "^1.0.0" });
+	}).pipe(provideNodeFs),
+);

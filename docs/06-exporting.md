@@ -145,7 +145,7 @@ local: {
 },
 ```
 
-A declaration also writes its `:peers` and `:exact` catalogs. It takes no `families`: the build generates their overrides, and the build ignores `local`. `upgrade` reads only the plugin's own `catalogs`, so it never moves a version in `local.catalogs`. Update those by hand.
+A declaration also writes its `:peers` and `:exact` catalogs. It takes no `families`: the build generates their overrides, and the build ignores `local`. A mistyped or outdated key fails the export, as it fails the build in the plugin's own `catalogs`. `upgrade` reads only the plugin's own `catalogs`, so it never moves a version in `local.catalogs`. Update those by hand.
 
 A full example:
 

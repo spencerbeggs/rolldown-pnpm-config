@@ -381,6 +381,13 @@ describe("effectiveManaged local.catalogs declarations", () => {
 		expect(() => run({ mine: { packages: { b: "2.0.0" }, families } })).toThrow(/^local: catalogs\.mine.*families/);
 	});
 
+	it("refuses the entry and declaration keys a served catalog refuses", () => {
+		expect(() => run({ mine: { packages: { x: { range: "^1" } } } })).toThrow(
+			/^local: catalogs: "x" in catalog "mine"/,
+		);
+		expect(() => run({ mine: { packages: { x: "^1.0.0" }, exat: true } })).toThrow(/^local: catalogs: .*"mine".*exat/);
+	});
+
 	it("removes catalogs a difference names, by list or by map", () => {
 		expect(run({ strategy: "difference", value: ["silk"] })).toEqual({});
 		expect(run({ strategy: "difference", value: { silk: {} } })).toEqual({});
