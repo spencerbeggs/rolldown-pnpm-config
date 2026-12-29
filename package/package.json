@@ -45,7 +45,7 @@
 		"@effected/yaml": "catalog:effected:exact",
 		"effect": "catalog:effected:exact",
 		"ink": "catalog:effected",
-		"oxc-parser": "^0.164.0",
+		"oxc-parser": "^0.165.1",
 		"react": "catalog:effected"
 	},
 	"devDependencies": {
