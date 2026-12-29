@@ -1,5 +1,21 @@
 # rolldown-pnpm-config
 
+## 4.3.9
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| oxc-parser | dependency | updated | ^0.164.0 | ^0.165.1 |
+
+[#443][#443]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/apps/spencerbeggs) for their contributions!
+
+[#443]: https://github.com/spencerbeggs/rolldown-pnpm-config/pull/443
+
 ## 4.3.8
 
 ### Bug Fixes
