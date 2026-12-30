@@ -1,5 +1,36 @@
 # rolldown-pnpm-config
 
+## 4.3.9
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| oxc-parser | dependency | updated | ^0.164.0 | ^0.165.1 |
+
+[#443][#443]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/apps/spencerbeggs) for their contributions!
+
+[#443]: https://github.com/spencerbeggs/rolldown-pnpm-config/pull/443
+
+## 4.3.8
+
+### Bug Fixes
+
+- `export` no longer drops the overrides already in `pnpm-workspace.yaml` when the plugin manages none and `local.overrides` uses `union`, `merge` or `difference`; the directive now acts on the file's own map
+- A `difference` on `local.overrides` or `local.catalogs` that lists names (`value: ["a"]`) removes only those entries, where it used to drop every managed one
+- `local.catalogs` accepts a plain `{ package: range }` map without a type error, and a `{ packages }` declaration there is exported as a catalog pnpm can read. Exporting again repairs a file the old output broke. Remove any `// @ts-expect-error` added to work around the old type
+- `preview` prints the deprecation warnings that the build and `export` print, on stderr [#441][#441]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#441]: https://github.com/spencerbeggs/rolldown-pnpm-config/pull/441
+
 ## 4.3.7
 
 ### Dependencies

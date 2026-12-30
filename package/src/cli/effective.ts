@@ -1,4 +1,7 @@
+import type { CatalogDeclaration } from "../catalogs.js";
+import { normalizeCatalogs } from "../catalogs.js";
 import { isMapping } from "../is-mapping.js";
+import { removedEntryKey, unknownCatalogKey } from "../plugin/freeze.js";
 import { desugarSecondForms } from "../plugin/second-forms.js";
 import { WORKSPACE_FIELDS } from "../registry.js";
 import { excludeByRepo } from "../runtime/ctx.js";
@@ -33,8 +36,55 @@ function namesDefault(value: unknown): boolean {
 }
 
 /**
- * Desugar `local`'s second forms in the plain-map shape `local.catalogs`
- * already has. A `{ value, strategy, preserve }` directive on `overrides` or
+ * `local.catalogs` as plain package maps: a declaration (an entry whose
+ * `packages` is a map) becomes the catalogs the build would serve for it,
+ * `:peers` and `:exact` included, and a plain map is kept. A list of names
+ * (a `difference`) passes through.
+ *
+ * @throws `Error` when a declaration sets `families`, whose overrides only the
+ * build generates, when it holds a key a served catalog refuses, or when an
+ * `exact` value cannot be derived.
+ */
+function flattenLocalCatalogs(catalogs: unknown): unknown {
+	if (!isMapping(catalogs)) return catalogs;
+	const out: Record<string, unknown> = {};
+	for (const [name, catalog] of Object.entries(catalogs)) {
+		if (!isMapping(catalog) || !isMapping(catalog.packages)) {
+			out[name] = catalog;
+			continue;
+		}
+		if (catalog.families !== undefined) {
+			throw new Error(`local: catalogs.${name} takes no families; declare them under the config's own catalogs.`);
+		}
+		const declaration = { [name]: catalog as unknown as CatalogDeclaration };
+		const refused = removedEntryKey(declaration) ?? unknownCatalogKey(declaration);
+		if (refused !== undefined) throw new Error(`local: ${refused}`);
+		Object.assign(out, normalizeCatalogs(declaration));
+	}
+	return out;
+}
+
+/**
+ * The file's catalogs with only the package entries of one whose `packages`
+ * holds a map. Exports up to 4.3.7 wrote a `local.catalogs` declaration through
+ * whole (`packages`, `exact`, `families`), which pnpm refuses to load; a
+ * package's value is a string, or a number for an unquoted `5`, so no package
+ * is dropped.
+ */
+function withoutWrittenDeclarations(catalogs: unknown): Record<string, unknown> {
+	if (!isMapping(catalogs)) return {};
+	return Object.fromEntries(
+		Object.entries(catalogs).map(([name, catalog]) => {
+			if (!isMapping(catalog) || !isMapping(catalog.packages)) return [name, catalog];
+			const isRange = (value: unknown) => typeof value === "string" || typeof value === "number";
+			return [name, Object.fromEntries(Object.entries(catalog).filter(([, value]) => isRange(value)))];
+		}),
+	);
+}
+
+/**
+ * Desugar `local`'s second forms into plain maps, the declarations in
+ * `local.catalogs` included (see `flattenLocalCatalogs`). A `{ value, strategy, preserve }` directive on `overrides` or
  * `catalogs` is desugared inside its `value`. `local.catalog` (bare or a
  * directive) is desugared on its own and held apart: it acts on the default
  * catalog only, after `local.catalogs` has been applied, so the two compose.
@@ -69,7 +119,7 @@ function desugarLocal(local: Record<string, unknown>): FlatLocal {
 		defaultCatalog = directive;
 	}
 
-	const catalogs = unwrapped.catalogs;
+	const catalogs = flattenLocalCatalogs(unwrapped.catalogs);
 	delete unwrapped.catalogs;
 	const fields = desugarSecondForms(unwrapped, "local", { catalogShape: "map" });
 	if (defaultCatalog !== undefined && "catalog" in unwrapped) {
@@ -138,7 +188,8 @@ function defaultCatalogOf(managed: unknown, directive: Directive | undefined, fi
  *
  * @throws `Error` when `local` sets a nested sub-key beside its twin setting,
  * when `local` sets a deprecated setting and its successor to the same key,
- * when `local` or the file sets `catalog` beside `catalogs.default`, or when
+ * when `local` or the file sets `catalog` beside `catalogs.default`, when a
+ * `local.catalogs` declaration sets `families` or an unknown key, or when
  * pnpm would refuse a section option.
  *
  * @internal
@@ -171,7 +222,7 @@ export function effectiveManaged(
 
 	// The default catalog: `local.catalog`, then the file's own entries kept under it.
 	const catalogs = isMapping(out.catalogs) ? out.catalogs : {};
-	const fileCatalogs = isMapping(flatParsed.catalogs) ? flatParsed.catalogs : {};
+	const fileCatalogs = withoutWrittenDeclarations(flatParsed.catalogs);
 	if (catalogs.default !== undefined || defaultCatalog !== undefined) {
 		const next = defaultCatalogOf(catalogs.default, defaultCatalog, fileCatalogs.default);
 		if (next !== undefined) {

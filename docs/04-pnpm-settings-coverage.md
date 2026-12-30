@@ -172,7 +172,7 @@ pnpm 12 deprecates these settings and pnpm 13 does not read them. A config that 
 
 A setting the build keeps still applies on pnpm 12. A managed `sideEffectsCacheReadonly: true` needs pnpm 12.1 or later, because pnpm 12.0 refuses the object it is converted to.
 
-The bundler prints the warnings at build, and `export` prints them too. `preview`, `upgrade` and `sync` do not. A bundler option such as tsdown's `failOnWarn` makes them fail the build.
+The bundler prints the warnings at build, and `export` and `preview` print them too. `upgrade` and `sync` do not. A bundler option such as tsdown's `failOnWarn` makes them fail the build.
 
 Some configs are refused because it is not clear which value you mean:
 

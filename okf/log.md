@@ -1,5 +1,12 @@
 # Log
 
+## 2026-12-28
+
+* Updated CLI output, audience and exit codes
+* Updated Default override preservation
+* Updated LocalDirective
+* Updated export and preview commands
+
 ## 2026-12-27
 
 * Updated Build the package

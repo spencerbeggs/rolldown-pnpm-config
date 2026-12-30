@@ -13,7 +13,7 @@ With no `path` argument the command finds the nearest `pnpm-workspace.yaml` walk
 
 The command edits the file in place. Comments, key order, quoting and unchanged lines stay as they are. When a single value moves to another key, such as `auditLevel` to `audit.level`, the comment on that line is lost. A list item the plugin removes takes its own comment with it. Fields and catalogs the plugin does not manage are left untouched. A file that does not exist yet is written with sorted keys.
 
-`export` prints a warning for each [deprecated setting](./04-pnpm-settings-coverage.md#deprecated-settings) in the plugin config, under `--dry-run` too.
+`export` prints a warning for each [deprecated setting](./04-pnpm-settings-coverage.md#deprecated-settings) in the plugin config, under `--dry-run` too. `preview` prints the same warnings, after the explorer closes when it opens one.
 
 ## Which spelling export writes
 
@@ -123,11 +123,29 @@ Each entry in `local` is either a bare value (which overwrites the managed value
 | bare value | Overwrites the managed value entirely. |
 | `{ value }` | Overwrites the managed value entirely. |
 | `{ strategy: "union", value }` | Record merge (value wins on key clash) or array set-union. Array elements are deduped by value, so two objects with the same keys count once. |
-| `{ strategy: "difference", value }` | Remove keys in `value` from the managed record, or remove elements from the managed array (an object element matches by value, whatever its key order). |
+| `{ strategy: "difference", value }` | Remove keys in `value` (a map) from the managed record, or remove elements from the managed array (an object element matches by value, whatever its key order). |
 | `{ strategy: "rewrite" }` | No value: writes the managed value alone and drops the entries the file would otherwise keep. On `catalogs`, each managed named catalog replaces the file's by name. |
 | `{ preserve: [...protocols] }` | For `overrides` only: copy back entries from the existing file whose value starts with a listed protocol prefix. Overrides the default `["file","link","workspace","portal"]` list. |
 
 A deprecated key in `local`, such as `local.auditLevel`, acts on the managed `audit.level`. Setting the same key in both spellings is an error, and so is a directive on either one when both are set: write it all under `audit`. `local.patchedDependencies` takes only a map of packages to patch paths, as the plugin config does.
+
+When the plugin manages no `overrides`, a `union`, `merge` or `difference` on `local.overrides` acts on the file's own map: `union` and `merge` add to it, `difference` removes from it, and every other entry stays. A bare value or `{ value }` still replaces the file's map, except for its `file:`, `link:`, `workspace:` and `portal:` entries.
+
+A catalog in `local.catalogs` is either a plain map or a declaration like the ones in the plugin's own `catalogs`. These two write the same catalog:
+
+```ts
+local: {
+  catalogs: { strategy: "union", value: { "acme:local": { esbuild: "^0.28.2" } } },
+},
+```
+
+```ts
+local: {
+  catalogs: { strategy: "union", value: { "acme:local": { packages: { esbuild: "^0.28.2" } } } },
+},
+```
+
+A declaration also writes its `:peers` and `:exact` catalogs. It takes no `families`: the build generates their overrides, and the build ignores `local`. A mistyped or outdated key fails the export, as it fails the build in the plugin's own `catalogs`. `upgrade` reads only the plugin's own `catalogs`, so it never moves a version in `local.catalogs`. Update those by hand.
 
 A full example:
 

@@ -7,7 +7,7 @@ resource: ../../package/src/cli/commands/export.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T04:07:09Z
+  at: 2026-12-28T20:39:41Z
 sources:
   - id: export-ts
     resource: ../../package/src/cli/commands/export.ts
@@ -23,7 +23,7 @@ sources:
     resource: ../../package/src/cli/target-pnpm.ts
 x-okfit-integrity:
   generated:
-    body: 1af555e772a17fba
+    body: 01a10fc5544e696b
 ---
 
 # export and preview commands
@@ -37,8 +37,8 @@ result into the consuming repo's `pnpm-workspace.yaml`
 line, `✓ Exported to <path>`, on stdout.[^export-ts] It also prints to stderr
 one warning for each deprecated setting in the plugin config, then the
 stale-entry and key-mismatch warnings from the patch reconcile
-report.[^export-ts] `preview`, `upgrade` and `sync` print no deprecation
-warnings.
+report.[^export-ts] `preview` prints the same deprecation warnings;
+`upgrade` and `sync` print none.
 
 An existing `pnpm-workspace.yaml` is edited in place rather than
 re-rendered. Comments, the author's key order, each scalar's quoting, line
@@ -68,7 +68,7 @@ key that is not a pnpm setting never reach `pnpm-workspace.yaml`, in the
 write or in the dry-run diff. `overrides` still always runs, so its
 file-protocol entries are preserved with no `local` at all. With no managed
 `overrides` and no value for it in `local`, the file's own map is kept
-whole.[^effective-ts] A value from `local` and a preserved entry replace a
+whole; a `union`, `merge` or `difference` in `local` then acts on that map.[^effective-ts] A value from `local` and a preserved entry replace a
 family's generated override for the same edge, or make it untyped, by the rule
 in [catalog families](../decisions/catalog-families.md). A `difference` that
 names the edge untyped or with `:prod` removes the generated key.[^local-merge-ts]
@@ -198,7 +198,10 @@ Simulated (`buildPreviewViews`, `package/src/cli/preview-views.ts`) — each
 scrolling to fit the terminal. Tab and Shift-Tab switch views; `q`,
 Enter, Esc and Ctrl-C all close it with exit `0`, since it is read-only.
 When the run cannot prompt (`CliInteractive` is false), `preview` prints
-the Changes view instead and exits.[^preview-ts]
+the Changes view instead and exits.[^preview-ts] Either way it then prints the
+config's deprecation warnings to stderr, in the text `export` uses; after the
+explorer, so its screen does not cover them. It prints no patch reconcile
+warnings.[^preview-ts]
 
 ## File argument
 

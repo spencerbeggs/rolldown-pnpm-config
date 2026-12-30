@@ -7,6 +7,7 @@ export type {
 } from "./catalogs.js";
 export type {
 	FieldInput,
+	LocalCatalog,
 	LocalDirective,
 	PluginConfig,
 	SyncConfig,

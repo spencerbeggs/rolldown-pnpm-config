@@ -74,4 +74,17 @@ describe("runPreviewViews", () => {
 			expect(plainText(views.changes)).toMatch(/^- auditLevel/m);
 		}).pipe(provideNodeFs),
 	);
+
+	it.effect("returns the deprecation warnings export returns, for a converted and a kept setting", () =>
+		Effect.gen(function* () {
+			const t = exportFixture(
+				'catalogs: {}, auditLevel: "high", peerDependencyRules: { ignoreMissing: ["x"] }',
+				"packages: []\n",
+			);
+			const { warnings } = yield* runPreviewViews(t);
+			expect(warnings).toEqual((yield* runExport({ ...t, preview: true })).warnings);
+			expect(warnings.some((w) => w.startsWith("`auditLevel`") && w.includes("converted to `audit.level`"))).toBe(true);
+			expect(warnings.some((w) => w.includes("peerDependencyRules"))).toBe(true);
+		}).pipe(provideNodeFs),
+	);
 });

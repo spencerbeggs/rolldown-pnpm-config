@@ -211,6 +211,27 @@ export const plugin = PnpmConfigPlugin({
 		expect(r.stdout).not.toContain("Simulated");
 	});
 
+	it("warns on stderr about a deprecated setting under preview, as export does", async () => {
+		const cwd = workspaceCopy();
+		writeFileSync(
+			join(cwd, "pnpm.config.ts"),
+			`import { PnpmConfigPlugin } from "rolldown-pnpm-config";
+
+export const plugin = PnpmConfigPlugin({
+	name: "@e2e/config",
+	catalogs: { default: { packages: { typescript: "^5.9.0" } } },
+	auditLevel: "high",
+});
+`,
+		);
+		const preview = await runBin(["preview"], { cwd });
+		const dryRun = await runBin(["export", "--dry-run"], { cwd });
+		expect(preview.exitCode).toBe(0);
+		expect(preview.stderr).toContain("`auditLevel` is deprecated in pnpm 12");
+		expect(preview.stderr).toBe(dryRun.stderr);
+		expect(preview.stdout).not.toContain("is deprecated");
+	});
+
 	it("rejects two audience flags as a usage error", async () => {
 		const r = await runBin(["export", "--agent", "--ci"], { cwd: workspaceCopy() });
 		expect(r.exitCode).toBe(64);
